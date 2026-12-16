@@ -5,21 +5,102 @@ import os
 # and add the `decky-loader/plugin/imports` path to `python.analysis.extraPaths` in `.vscode/settings.json`
 import decky
 import asyncio
+import colorsys
+from settings import SettingsManager
+from openrgb import OpenRGBClient
+from openrgb.utils import RGBColor
+
+SERVER_HOST="127.0.0.1"
+SERVER_PORT=6742
+CLIENT_NAME="Decky-OpenRGB"
+
+_state = SettingsManager(
+    name="OpenRGB",
+    settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"]
+)
+
+def _save_state(client: OpenRGBClient) -> None:
+    devices = []
+
+    for device in client.devices:
+        leds = []
+
+        for led, color in zip(device.leds, device.colors):
+            leds.append({
+                "name": led.name,
+                "color": {
+                    "r": color.red,
+                    "g": color.green,
+                    "b": color.blue
+                }
+            })
+
+        devices.append({
+            "name": device.name,
+            "leds": leds
+        })
+
+    _state.setSetting("devices", devices)
+
+def _load_state(client: OpenRGBClient) -> None:
+    saved_devices = _state.getSetting("devices", [])
+
+    for saved_device in saved_devices:
+        device = next(
+            (device for device in client.devices if device.name == saved_device["name"]),
+            None
+        )
+
+        if device is None:
+            continue
+
+        saved_leds = {
+            led["name"]: led["color"]
+            for led in saved_device["leds"]
+        }
+
+        colors = [
+            _RGBColor(saved_leds[led.name])
+            if led.name in saved_leds
+            else current_color
+            for led, current_color in zip(device.leds, device.colors)
+        ]
+
+        device.set_colors(colors)
+
+def _RGBColor(color: dict) -> RGBColor:
+    return RGBColor(
+        color["r"],
+        color["g"],
+        color["b"]
+    )
+
+def _rgb_to_hsv(color: RGBColor) -> tuple[float, float, float]:
+    h, s, v = colorsys.rgb_to_hsv(color.red /255, color.green /255, color.blue /255)
+    return h *360, s *100, v *100
+
+def _getDeviceFromId(client: OpenRGBClient, device_id: int) -> Device:
+    return next((device for device in client.devices if device.id == device_id), None)
+
+def _device(device: Device) -> dict:
+    return {
+        "id": device.id,
+        "name": device.name
+    }
+
+def _clear(client: OpenRGBClient) -> None:
+    client.clear()
 
 class Plugin:
-    # A normal method. It can be called from the TypeScript side using @decky/api.
-    async def add(self, left: int, right: int) -> int:
-        return left + right
-
-    async def long_running(self):
-        await asyncio.sleep(15)
-        # Passing through a bunch of random data, just as an example
-        await decky.emit("timer_event", "Hello from the backend!", True, 2)
+    def _connect(self):
+        self.client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
+        for device in self.client.ee_devices:
+            device.set_mode('direct')
 
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
-        self.loop = asyncio.get_event_loop()
-        decky.logger.info("Hello World!")
+        self._connect();
+        decky.logger.info("OpenRGB plugin started")
 
     # Function called first during the unload process, utilize this to handle your plugin being stopped, but not
     # completely removed
@@ -33,25 +114,18 @@ class Plugin:
         decky.logger.info("Goodbye World!")
         pass
 
-    async def start_timer(self):
-        self.loop.create_task(self.long_running())
+    async def toggle(self, state: bool) -> None:
+        if (state):
+            _load_state(self.client)
+        else:
+            _save_state(self.client)
+            _clear(self.client)
 
-    # Migrations that should be performed before entering `_main()`.
-    async def _migration(self):
-        decky.logger.info("Migrating")
-        # Here's a migration example for logs:
-        # - `~/.config/decky-template/template.log` will be migrated to `decky.decky_LOG_DIR/template.log`
-        decky.migrate_logs(os.path.join(decky.DECKY_USER_HOME,
-                                               ".config", "decky-template", "template.log"))
-        # Here's a migration example for settings:
-        # - `~/homebrew/settings/template.json` is migrated to `decky.decky_SETTINGS_DIR/template.json`
-        # - `~/.config/decky-template/` all files and directories under this root are migrated to `decky.decky_SETTINGS_DIR/`
-        decky.migrate_settings(
-            os.path.join(decky.DECKY_HOME, "settings", "template.json"),
-            os.path.join(decky.DECKY_USER_HOME, ".config", "decky-template"))
-        # Here's a migration example for runtime data:
-        # - `~/homebrew/template/` all files and directories under this root are migrated to `decky.decky_RUNTIME_DIR/`
-        # - `~/.local/share/decky-template/` all files and directories under this root are migrated to `decky.decky_RUNTIME_DIR/`
-        decky.migrate_runtime(
-            os.path.join(decky.DECKY_HOME, "template"),
-            os.path.join(decky.DECKY_USER_HOME, ".local", "share", "decky-template"))
+    async def getDevices(self) -> list:
+        return list(map(_device, self.client.ee_devices))
+
+    async def getDeviceColor(self, device_id: int) -> tuple[float, float, float]:
+        return _rgb_to_hsv(_getDeviceFromId(self.client, device_id).colors[0])
+
+    async def setDeviceColor(self, device_id: int, h: float, s: float, b: float) -> None:
+        _getDeviceFromId(self.client, device_id).set_color(RGBColor.fromHSV(h, s, b))

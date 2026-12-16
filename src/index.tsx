@@ -2,7 +2,11 @@ import {
   ButtonItem,
   PanelSection,
   PanelSectionRow,
-  Navigation,
+  Field,
+  ToggleField,
+  SliderField,
+  TextField,
+  gamepadSliderClasses,
   staticClasses
 } from "@decky/ui";
 import {
@@ -13,102 +17,222 @@ import {
   toaster,
   // routerHook
 } from "@decky/api"
-import { useState } from "react";
-import { FaShip } from "react-icons/fa";
+import { useState, useEffect } from "react";
+import { FaLightbulb } from "react-icons/fa";
 
-// import logo from "../assets/logo.png";
+interface Device {
+  id: number,
+  name: string
+  color: Color
+}
 
-// This function calls the python function "add", which takes in two numbers and returns their sum (as a number)
-// Note the type annotations:
-//  the first one: [first: number, second: number] is for the arguments
-//  the second one: number is for the return value
-const add = callable<[first: number, second: number], number>("add");
+interface Color {
+  h: number,
+  s: number,
+  b: number
+}
 
-// This function calls the python function "start_timer", which takes in no arguments and returns nothing.
-// It starts a (python) timer which eventually emits the event 'timer_event'
-const startTimer = callable<[], void>("start_timer");
+const toggle = callable<[state: boolean], void>("toggle");
+const getDevices = callable<[], Device[]>("getDevices");
 
-function Content() {
-  const [result, setResult] = useState<number | undefined>();
+function hsvToHex(h: number, s: number, v: number) {
+  s /= 100;
+  v /= 100;
+  const k = (n) => (n +h /60) % 6;
+  const f = (n) => v -v *s *Math.max(Math.min(k(n), 4 -k(n), 1), 0);
+  const hex = (x) => Math.round(x *255).toString(16).padStart(2, "0");
 
-  const onClick = async () => {
-    const result = await add(Math.random(), Math.random());
-    setResult(result);
+  return `#${hex(f(5))}${hex(f(3))}${hex(f(1))}`;
+}
+
+function DevicePanel({ device }: { device: Device }) {
+  const getDeviceColor = callable<[device_id: number], [number, number, number]>("getDeviceColor");
+  const [color, setColor] = useState<Color>({ h: 0, s: 100, b: 100 });
+  useEffect(() => {
+    const loadDeviceColor = async () => {
+      try {
+        const [h, s, b] = await getDeviceColor(device.id);
+        setColor({ h, s, b });
+      } catch (error) {
+        console.error("Failed to get device color: ", error);
+      }
+    };
+
+    loadDeviceColor();
+  }, [device.id]);
+
+  const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
+  const update = async ({ h, s, b }: { h: number, s: number, b: number }) => {
+    try {
+      await setDeviceColor(device.id, h, s, b);
+    } catch (error) {
+      console.error("Failed to update device color: ", error);
+    }
   };
+  const HUE_SLIDER_CSS = `
+.OpenRGB_HueSlider .${gamepadSliderClasses.SliderTrack} {
+  --left-track-color: #0000;
+  --colored-toggles-main-color: #0000;
+  background: linear-gradient(
+    90deg,
+    hsl(0, 100%, 50%),
+    hsl(60, 100%, 50%),
+    hsl(120, 100%, 50%),
+    hsl(180, 100%, 50%),
+    hsl(240, 100%, 50%),
+    hsl(300, 100%, 50%),
+    hsl(360, 100%, 50%)
+  );
+}
+`;
+  const SATURATION_SLIDER_CSS = `
+.OpenRGB_SaturationSlider .${gamepadSliderClasses.SliderTrack} {
+  --left-track-color: #0000;
+  --colored-toggles-main-color: #0000;
+  background: linear-gradient(
+    90deg,
+    hsl(${color.h}, 0%, 50%),
+    hsl(${color.h}, 100%, 50%)
+  );
+}
+`;
+  const BRIGHTNESS_SLIDER_CSS = `
+.OpenRGB_BrightnessSlider .${gamepadSliderClasses.SliderTrack} {
+  --left-track-color: #0000;
+  --colored-toggles-main-color: #0000;
+  background: linear-gradient(
+    90deg,
+    hsl(0, 0%, 0%),
+    hsl(0, 0%, 100%)
+  );
+}
+`;
 
   return (
-    <PanelSection title="Panel Section">
-      <PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          onClick={onClick}
-        >
-          {result ?? "Add two numbers via Python"}
-        </ButtonItem>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          onClick={() => startTimer()}
-        >
-          {"Start Python timer"}
-        </ButtonItem>
-      </PanelSectionRow>
-
-      {/* <PanelSectionRow>
-        <div style={{ display: "flex", justifyContent: "center" }}>
-          <img src={logo} />
+    <PanelSection title={device.name}>
+      <Field label="Color" bottomSeparator="none">
+        <div style={{
+          display: "flex",
+          alignItems: "center",
+          fontFamily: "monospace",
+          gap: 8 }}>
+          {hsvToHex(color.h, color.s, color.b)}
+          <div style={{
+            width: 56,
+            height: 22,
+            borderRadius: 4,
+            border: "1px solid rgba(255,255,255,0.35)",
+            background: hsvToHex(color.h, color.s, color.b) }}/>
         </div>
-      </PanelSectionRow> */}
-
-      {/*<PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          onClick={() => {
-            Navigation.Navigate("/decky-plugin-test");
-            Navigation.CloseSideMenus();
+      </Field>
+      <div className="OpenRGB_HueSlider">
+        <style>{HUE_SLIDER_CSS}</style>
+        <SliderField
+          label="Hue"
+          value={Math.round(color.h)}
+          min={0}
+          max={360}
+          step={1}
+          onChange={(value) => {
+            const next = { ...color, h: value };
+            setColor(next);
+            update(next);
           }}
-        >
-          Router
-        </ButtonItem>
-      </PanelSectionRow>*/}
+          showValue
+          valueSuffix="°"
+          bottomSeparator="none" />
+      </div>
+      <div className="OpenRGB_SaturationSlider">
+        <style>{SATURATION_SLIDER_CSS}</style>
+        <SliderField
+          label="Saturation"
+          value={Math.round(color.s)}
+          min={0}
+          max={100}
+          step={1}
+          onChange={(value) => {
+            const next = { ...color, s: value };
+            setColor(next);
+            update(next);
+          }}
+          showValue
+          valueSuffix="%"
+          bottomSeparator="none" />
+      </div>
+      <div className="OpenRGB_BrightnessSlider">
+        <style>{BRIGHTNESS_SLIDER_CSS}</style>
+        <SliderField
+          label="Brightness"
+          value={Math.round(color.b)}
+          min={0}
+          max={100}
+          step={1}
+          onChange={(value) => {
+            const next = { ...color, b: value };
+            setColor(next);
+            update(next);
+          }}
+          showValue
+          valueSuffix="%" />
+      </div>
     </PanelSection>
+  );
+}
+
+function Content() {
+  const [enabled, setEnabled] = useState(false);
+  const [devices, setDevices] = useState<Device[]>([]);
+
+  const onEnabledChanged = async (state: boolean) => {
+    setEnabled(state);
+
+    try {
+      await toggle(state);
+    } catch (error) {
+      console.error("Failed to toggle OpenRGB: ", error);
+      setEnabled(!state);
+    }
+  }
+
+  useEffect(() => {
+    const loadDevices = async () => {
+      try {
+        const result = await getDevices();
+        setDevices(result);
+      } catch (error) {
+        console.error("Failed to get devices: ", error);
+      }
+    };
+
+    loadDevices();
+  }, []);
+
+  return (
+    <>
+      <PanelSection>
+        <ToggleField
+          label="Enabled"
+          checked={enabled}
+          onChange={onEnabledChanged} />
+      </PanelSection>
+
+      {devices.map(device => (
+        <DevicePanel key={device.id} device={device} />
+      ))}
+    </>
   );
 };
 
 export default definePlugin(() => {
-  console.log("Template plugin initializing, this is called once on frontend startup")
-
-  // serverApi.routerHook.addRoute("/decky-plugin-test", DeckyPluginRouterTest, {
-  //   exact: true,
-  // });
-
-  // Add an event listener to the "timer_event" event from the backend
-  const listener = addEventListener<[
-    test1: string,
-    test2: boolean,
-    test3: number
-  ]>("timer_event", (test1, test2, test3) => {
-    console.log("Template got timer_event with:", test1, test2, test3)
-    toaster.toast({
-      title: "template got timer_event",
-      body: `${test1}, ${test2}, ${test3}`
-    });
-  });
+  console.log("Decky-OpenRGB plugin initializing")
 
   return {
-    // The name shown in various decky menus
-    name: "Test Plugin",
-    // The element displayed at the top of your plugin's menu
-    titleView: <>"Decky Example Plugin"</>,
-    // The content of your plugin's menu
+    name: "OpenRGB",
+    titleView: <>OpenRGB</>,
     content: <Content />,
-    // The icon displayed in the plugin list
-    icon: <FaShip />,
-    // The function triggered when your plugin unloads
+    icon: <FaLightbulb />,
     onDismount() {
       console.log("Unloading")
-      removeEventListener("timer_event", listener);
       // serverApi.routerHook.removeRoute("/decky-plugin-test");
     },
   };
