@@ -17,7 +17,7 @@ import {
   toaster,
   // routerHook
 } from "@decky/api"
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { FaLightbulb } from "react-icons/fa";
 
 interface Device {
@@ -32,15 +32,9 @@ interface Color {
   b: number
 }
 
+const getEnabled = callable<[], boolean>("getEnabled");
 const toggle = callable<[state: boolean], void>("toggle");
 const getDevices = callable<[], Device[]>("getDevices");
-
-let openRGBQueue: Promise<unknown> = Promise.resolve();
-function enqueueOpenRGB<T>(operation: () => Promise<T>): Promise<T> {
-  const result = openRGBQueue.then(operation, operation);
-  openRGBQueue = result.then(() => undefined, () => undefined);
-  return result;
-}
 
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100;
@@ -55,13 +49,10 @@ function hsvToHex(h: number, s: number, v: number) {
 function DevicePanel({ device }: { device: Device }) {
   const getDeviceColor = callable<[device_id: number], [number, number, number]>("getDeviceColor");
   const [color, setColor] = useState<Color>({ h: 0, s: 100, b: 100 });
-  const updateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingColor = useRef<Color | null>(null);
-  const sendingColor = useRef(false);
   useEffect(() => {
     const loadDeviceColor = async () => {
       try {
-        const [h, s, b] = await enqueueOpenRGB(() => getDeviceColor(device.id));
+        const [h, s, b] = await getDeviceColor(device.id);
         setColor({ h, s, b });
       } catch (error) {
         console.error("Failed to get device color: ", error);
@@ -72,42 +63,13 @@ function DevicePanel({ device }: { device: Device }) {
   }, [device.id]);
 
   const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
-  const flushColor = async () => {
-    if (sendingColor.current) return;
-    sendingColor.current = true;
-
+  const update = async ({ h, s, b }: { h: number, s: number, b: number }) => {
     try {
-      while (pendingColor.current !== null) {
-        const next = pendingColor.current;
-        pendingColor.current = null;
-        await enqueueOpenRGB(() =>
-          setDeviceColor(device.id, next.h, next.s, next.b)
-        );
-      }
+      await setDeviceColor(device.id, h, s, b);
     } catch (error) {
-      console.error("Failed to update device color:", error);
-    } finally {
-      sendingColor.current = false;
-      if (pendingColor.current !== null) void flushColor();
+      console.error("Failed to update device color: ", error);
     }
   };
-
-  const update = (next: Color) => {
-    pendingColor.current = next;
-    if (updateTimer.current !== null) clearTimeout(updateTimer.current);
-    updateTimer.current = setTimeout(() => {
-      updateTimer.current = null;
-      void flushColor();
-    }, 100);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (updateTimer.current !== null) {
-        clearTimeout(updateTimer.current);
-      }
-    };
-  }, []);
   const HUE_SLIDER_CSS = `
 .OpenRGB_HueSlider .${gamepadSliderClasses.SliderTrack} {
   --left-track-color: #0000;
@@ -220,13 +182,27 @@ function DevicePanel({ device }: { device: Device }) {
 
 function Content() {
   const [enabled, setEnabled] = useState(false);
+
+  useEffect(() => {
+    const loadEnabled = async () => {
+      try {
+        const result = await getEnabled();
+        setEnabled(result);
+      } catch (error) {
+        console.error("Failed to get toggle state: ", error);
+      }
+    };
+
+    loadEnabled();
+  }, []);
+
   const [devices, setDevices] = useState<Device[]>([]);
 
   const onEnabledChanged = async (state: boolean) => {
     setEnabled(state);
 
     try {
-      await enqueueOpenRGB(() => toggle(state));
+      await toggle(state);
     } catch (error) {
       console.error("Failed to toggle OpenRGB: ", error);
       setEnabled(!state);
@@ -236,7 +212,7 @@ function Content() {
   useEffect(() => {
     const loadDevices = async () => {
       try {
-        const result = await enqueueOpenRGB(() => getDevices());
+        const result = await getDevices();
         setDevices(result);
       } catch (error) {
         console.error("Failed to get devices: ", error);
