@@ -20,16 +20,6 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { FaLightbulb } from "react-icons/fa";
 
-let openRGBQueue: Promise<unknown> = Promise.resolve()
-
-function enqueueOpenRGB<T>(operation: () => Promise<T>): Promise<T> {
-  const result = openRGBQueue.then(operation, operation);
-
-  openRGBQueue = result.then(() => undefined, () => undefined);
-
-  return result;
-}
-
 interface Device {
   id: number,
   name: string
@@ -45,6 +35,13 @@ interface Color {
 const toggle = callable<[state: boolean], void>("toggle");
 const getDevices = callable<[], Device[]>("getDevices");
 
+let openRGBQueue: Promise<unknown> = Promise.resolve();
+function enqueueOpenRGB<T>(operation: () => Promise<T>): Promise<T> {
+  const result = openRGBQueue.then(operation, operation);
+  openRGBQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100;
   v /= 100;
@@ -58,7 +55,9 @@ function hsvToHex(h: number, s: number, v: number) {
 function DevicePanel({ device }: { device: Device }) {
   const getDeviceColor = callable<[device_id: number], [number, number, number]>("getDeviceColor");
   const [color, setColor] = useState<Color>({ h: 0, s: 100, b: 100 });
-
+  const updateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingColor = useRef<Color | null>(null);
+  const sendingColor = useRef(false);
   useEffect(() => {
     const loadDeviceColor = async () => {
       try {
@@ -72,43 +71,34 @@ function DevicePanel({ device }: { device: Device }) {
     loadDeviceColor();
   }, [device.id]);
 
-  const updateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingColor = useRef<Color | null>(null);
-  const sendingColor = useRef(false);
-
+  const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
   const flushColor = async () => {
     if (sendingColor.current) return;
-
     sendingColor.current = true;
 
     try {
-      while (pendingColor.current != null) {
+      while (pendingColor.current !== null) {
         const next = pendingColor.current;
         pendingColor.current = null;
-
-        await enqueueOpenRGB(() => setDeviceColor(device.id, next.h, next.s, next.b));
+        await enqueueOpenRGB(() =>
+          setDeviceColor(device.id, next.h, next.s, next.b)
+        );
       }
     } catch (error) {
-      console.error("Failed to update device color: ", error);
+      console.error("Failed to update device color:", error);
     } finally {
       sendingColor.current = false;
-
-      if (pendingColor.current != null) void flushColor();
+      if (pendingColor.current !== null) void flushColor();
     }
   };
 
-  const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
   const update = (next: Color) => {
     pendingColor.current = next;
-
-    if (updateTimer.current != null) {
-      clearTimeout(updateTimer.current);
-    }
-
+    if (updateTimer.current !== null) clearTimeout(updateTimer.current);
     updateTimer.current = setTimeout(() => {
       updateTimer.current = null;
       void flushColor();
-    }, 50);
+    }, 100);
   };
 
   useEffect(() => {

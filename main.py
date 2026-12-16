@@ -6,8 +6,10 @@ import os
 import decky
 import asyncio
 import colorsys
+import traceback
 from settings import SettingsManager
 from openrgb import OpenRGBClient
+from openrgb.orgb import Device
 from openrgb.utils import RGBColor
 
 SERVER_HOST="127.0.0.1"
@@ -80,7 +82,7 @@ def _rgb_to_hsv(color: RGBColor) -> tuple[float, float, float]:
     return h *360, s *100, v *100
 
 def _getDeviceFromId(client: OpenRGBClient, device_id: int) -> Device:
-    return next((device for device in client.devices if device.id == device_id), None)
+    return next(device for device in client.devices if device.id == device_id)
 
 def _device(device: Device) -> dict:
     return {
@@ -115,32 +117,44 @@ class Plugin:
         decky.logger.info("Goodbye World!")
         pass
 
-    async def toggle(self, state: bool) -> None:
+    async def _run_locked(self, operation_name: str, operation):
         async with self._client_lock:
+            try:
+                result = operation()
+                return result
+            except Exception as exc:
+                decky.logger.error(
+                    f"OpenRGB operation failed: {operation_name}: "
+                    f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
+                )
+                raise
+
+    async def toggle(self, state: bool) -> None:
+        def operation():
             if state:
                 _load_state(self.client)
             else:
                 _save_state(self.client)
                 _clear(self.client)
+        await self._run_locked(f"toggle({state})", operation)
 
     async def getDevices(self) -> list:
-        async with self._client_lock:
-            return list(map(_device, self.client.ee_devices))
+        return await self._run_locked(
+            "getDevices", lambda: list(map(_device, self.client.ee_devices))
+        )
 
     async def getDeviceColor(self, device_id: int) -> tuple[float, float, float]:
-        async with self._client_lock:
+        def operation():
             device = _getDeviceFromId(self.client, device_id)
-
-            if device is None:
+            if device is None or not device.colors:
                 raise ValueError(f"OpenRGB device {device_id} was not found or has no colors")
-
             return _rgb_to_hsv(device.colors[0])
+        return await self._run_locked(f"getDeviceColor({device_id})", operation)
 
     async def setDeviceColor(self, device_id: int, h: float, s: float, b: float) -> None:
-        async with self._client_lock:
+        def operation():
             device = _getDeviceFromId(self.client, device_id)
-
             if device is None:
                 raise ValueError(f"OpenRGB device {device_id} was not found")
-
             device.set_color(RGBColor.fromHSV(h, s, b))
+        await self._run_locked(f"setDeviceColor({device_id})", operation)
