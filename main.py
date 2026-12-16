@@ -4,9 +4,7 @@ import os
 # For easy intellisense checkout the decky-loader code repo
 # and add the `decky-loader/plugin/imports` path to `python.analysis.extraPaths` in `.vscode/settings.json`
 import decky
-import asyncio
 import colorsys
-import traceback
 from settings import SettingsManager
 from openrgb import OpenRGBClient
 from openrgb.orgb import Device
@@ -104,17 +102,10 @@ class Plugin:
         for device in self.client.ee_devices:
             device.set_mode('direct')
 
-    async def _init(self):
-        def operation():
-            self.enabled = _load_state(self.client)
-        await self._run_locked("_init()", operation)
-
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
-        self._client_lock = asyncio.Lock()
         self._connect()
-        self.enabled = False
-        await self._init()
+        self.enabled = _load_state(self.client)
         decky.logger.info("OpenRGB plugin started")
 
     # Function called first during the unload process, utilize this to handle your plugin being stopped, but not
@@ -129,54 +120,30 @@ class Plugin:
         decky.logger.info("Goodbye World!")
         pass
 
-    async def _run_locked(self, operation_name: str, operation):
-        async with self._client_lock:
-            try:
-                result = operation()
-                # decky.logger.info(f"OpenRGB operation completed: {operation_name}")
-                return result
-            except Exception as exc:
-                decky.logger.error(
-                    f"OpenRGB operation failed: {operation_name}: "
-                    f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
-                )
-                raise
-
     async def getEnabled(self) -> bool:
-        def operation():
-            self.client.update()
-
-        await self._run_locked("update client", operation)
+        self.client.update()
 
         return self.enabled
 
     async def toggle(self, enabled: bool) -> None:
-        def operation():
-            if enabled:
-                _state.setSetting("enabled", enabled)
-                self.enabled = _load_state(self.client)
-            else:
-                self.enabled = _save_state(self.client, enabled)
-                _clear(self.client)
-        await self._run_locked(f"toggle({enabled})", operation)
+        if enabled:
+            _state.setSetting("enabled", enabled)
+            self.enabled = _load_state(self.client)
+        else:
+            self.enabled = _save_state(self.client, enabled)
+            _clear(self.client)
 
     async def getDevices(self) -> list:
-        return await self._run_locked(
-            "getDevices", lambda: list(map(_device, self.client.ee_devices))
-        )
+        return list(map(_device, self.client.ee_devices))
 
     async def getDeviceColor(self, device_id: int) -> tuple[float, float, float]:
-        def operation():
-            device = _getDeviceFromId(self.client, device_id)
-            if device is None or not device.colors:
-                raise ValueError(f"OpenRGB device {device_id} was not found or has no colors")
-            return _rgb_to_hsv(device.colors[0])
-        return await self._run_locked(f"getDeviceColor({device_id})", operation)
+        device = _getDeviceFromId(self.client, device_id)
+        if device is None or not device.colors:
+            raise ValueError(f"OpenRGB device {device_id} was not found or has no colors")
+        return _rgb_to_hsv(device.colors[0])
 
     async def setDeviceColor(self, device_id: int, h: float, s: float, b: float) -> None:
-        def operation():
-            device = _getDeviceFromId(self.client, device_id)
-            if device is None:
-                raise ValueError(f"OpenRGB device {device_id} was not found")
-            device.set_color(RGBColor.fromHSV(h, s, b), fast=True)
-        await self._run_locked(f"setDeviceColor({device_id})", operation)
+        device = _getDeviceFromId(self.client, device_id)
+        if device is None:
+            raise ValueError(f"OpenRGB device {device_id} was not found")
+        device.set_color(RGBColor.fromHSV(h, s, b), fast=True)
