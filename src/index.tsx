@@ -231,7 +231,7 @@ function Content() {
           onChange={onEnabledChanged} />
       </PanelSection>
 
-      {devices.map(device => (
+      {enabled && devices.map(device => (
         <DevicePanel key={device.id} device={device} />
       ))}
     </>
