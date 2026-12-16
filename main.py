@@ -21,8 +21,10 @@ _state = SettingsManager(
     settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"]
 )
 
-def _save_state(client: OpenRGBClient) -> None:
+def _save_state(client: OpenRGBClient, enabled: bool) -> bool:
     devices = []
+
+    client.update()
 
     for device in client.devices:
         leds = []
@@ -43,15 +45,16 @@ def _save_state(client: OpenRGBClient) -> None:
         })
 
     _state.setSetting("devices", devices)
+    _state.setSetting("enabled", enabled)
 
-def _load_state(client: OpenRGBClient) -> None:
+    return enabled
+
+def _load_state(client: OpenRGBClient) -> bool:
     saved_devices = _state.getSetting("devices", [])
+    enabled = _state.getSetting("enabled")
 
     for saved_device in saved_devices:
-        device = next(
-            (device for device in client.devices if device.name == saved_device["name"]),
-            None
-        )
+        device = next((device for device in client.devices if device.name == saved_device["name"]), None)
 
         if device is None:
             continue
@@ -69,6 +72,8 @@ def _load_state(client: OpenRGBClient) -> None:
         ]
 
         device.set_colors(colors)
+
+    return enabled or False
 
 def _RGBColor(color: dict) -> RGBColor:
     return RGBColor(
@@ -99,10 +104,17 @@ class Plugin:
         for device in self.client.ee_devices:
             device.set_mode('direct')
 
+    async def _init(self):
+        def operation():
+            self.enabled = _load_state(self.client)
+        await self._run_locked("_init()", operation)
+
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
         self._client_lock = asyncio.Lock()
-        self._connect();
+        self._connect()
+        self.enabled = False
+        await self._init()
         decky.logger.info("OpenRGB plugin started")
 
     # Function called first during the unload process, utilize this to handle your plugin being stopped, but not
@@ -121,6 +133,7 @@ class Plugin:
         async with self._client_lock:
             try:
                 result = operation()
+                # decky.logger.info(f"OpenRGB operation completed: {operation_name}")
                 return result
             except Exception as exc:
                 decky.logger.error(
@@ -129,14 +142,23 @@ class Plugin:
                 )
                 raise
 
-    async def toggle(self, state: bool) -> None:
+    async def getEnabled(self) -> bool:
         def operation():
-            if state:
-                _load_state(self.client)
+            self.client.update()
+
+        await self._run_locked("update client", operation)
+
+        return self.enabled
+
+    async def toggle(self, enabled: bool) -> None:
+        def operation():
+            if enabled:
+                _state.setSetting("enabled", enabled)
+                self.enabled = _load_state(self.client)
             else:
-                _save_state(self.client)
+                self.enabled = _save_state(self.client, enabled)
                 _clear(self.client)
-        await self._run_locked(f"toggle({state})", operation)
+        await self._run_locked(f"toggle({enabled})", operation)
 
     async def getDevices(self) -> list:
         return await self._run_locked(
@@ -156,5 +178,5 @@ class Plugin:
             device = _getDeviceFromId(self.client, device_id)
             if device is None:
                 raise ValueError(f"OpenRGB device {device_id} was not found")
-            device.set_color(RGBColor.fromHSV(h, s, b))
+            device.set_color(RGBColor.fromHSV(h, s, b), fast=True)
         await self._run_locked(f"setDeviceColor({device_id})", operation)
