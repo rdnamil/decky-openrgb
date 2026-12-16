@@ -5,7 +5,7 @@
   "api_version": 1,
   "publish": {
     "tags": ["openrgb", "rgb", "led"],
-    "description": "A Decky Loader client for OpenRGB.",
+    "description": "A Decky Loader client for OpenRGB",
     "image": "https://opengraph.githubassets.com/1/SteamDeckHomebrew/PluginLoader"
   }
 }
