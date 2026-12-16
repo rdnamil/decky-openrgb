@@ -57,6 +57,11 @@ def _load_state(client: OpenRGBClient) -> bool:
         if device is None:
             continue
 
+        mode = device.modes[device.active_mode]
+        if mode.brightness is not None and mode.brightness_min is not None and mode.brightness_max is not None:
+            mode.brightness = mode.brightness_max
+            device.set_mode(mode)
+
         saved_leds = {
             led["name"]: led["color"]
             for led in saved_device["leds"]
