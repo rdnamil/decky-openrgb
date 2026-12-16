@@ -5,6 +5,7 @@ import os
 # and add the `decky-loader/plugin/imports` path to `python.analysis.extraPaths` in `.vscode/settings.json`
 import decky
 import colorsys
+import asyncio
 from settings import SettingsManager
 from openrgb import OpenRGBClient
 from openrgb.orgb import Device
@@ -107,16 +108,30 @@ class Plugin:
         for device in self.client.ee_devices:
             device.set_mode('direct')
 
+        self.enabled = _load_state(self.client)
+
+        decky.logger.info("Connected to OpenRGB SDK server")
+
+    async def __connection_loop(self):
+        while self.client is None:
+            try:
+                self._connect()
+            except Exception as e:
+                decky.logger.warning(f"OpenRGB server is unavailble: {e}. Retrying is 5 seconds...")
+
+            await asyncio.sleep(5)
+
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
-        self._connect()
-        self.enabled = _load_state(self.client)
+        self.client = None
+        self._connection_task = asyncio.create_task(self.__connection_loop())
         decky.logger.info("OpenRGB plugin started")
 
     # Function called first during the unload process, utilize this to handle your plugin being stopped, but not
     # completely removed
     async def _unload(self):
-        _save_state(self.client, self.enabled)
+        if self.client is not None:
+            _save_state(self.client, self.enabled)
         decky.logger.info("Goodnight World!")
         pass
 
@@ -127,29 +142,37 @@ class Plugin:
         pass
 
     async def getEnabled(self) -> bool:
-        self.client.update()
+        if self.client is not None:
+            self.client.update()
 
         return self.enabled
 
     async def toggle(self, enabled: bool) -> None:
-        if enabled:
+        if enabled and self.client is not None:
             _state.setSetting("enabled", enabled)
             self.enabled = _load_state(self.client)
-        else:
+        elif self.client is not None:
             self.enabled = _save_state(self.client, enabled)
             _clear(self.client)
 
     async def getDevices(self) -> list:
-        return list(map(_device, self.client.ee_devices))
+        if self.client is not None:
+            return list(map(_device, self.client.ee_devices))
+
+        return []
 
     async def getDeviceColor(self, device_id: int) -> tuple[float, float, float]:
-        device = _getDeviceFromId(self.client, device_id)
-        if device is None or not device.colors:
-            raise ValueError(f"OpenRGB device {device_id} was not found or has no colors")
-        return _rgb_to_hsv(device.colors[0])
+        if self.client is not None:
+            device = _getDeviceFromId(self.client, device_id)
+            if device is None or not device.colors:
+                raise ValueError(f"OpenRGB device {device_id} was not found or has no colors")
+            return _rgb_to_hsv(device.colors[0])
+
+        return (0.0, 0.0, 0.0)
 
     async def setDeviceColor(self, device_id: int, h: float, s: float, b: float) -> None:
-        device = _getDeviceFromId(self.client, device_id)
-        if device is None:
-            raise ValueError(f"OpenRGB device {device_id} was not found")
-        device.set_color(RGBColor.fromHSV(h, s, b), fast=True)
+        if self.client is not None:
+            device = _getDeviceFromId(self.client, device_id)
+            if device is None:
+                raise ValueError(f"OpenRGB device {device_id} was not found")
+            device.set_color(RGBColor.fromHSV(h, s, b), fast=True)
