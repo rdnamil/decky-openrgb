@@ -48,7 +48,7 @@ function hsvToHex(h: number, s: number, v: number) {
 
 function DevicePanel({ device }: { device: Device }) {
   const getDeviceColor = callable<[device_id: number], [number, number, number]>("getDeviceColor");
-  const [color, setColor] = useState<Color>({ h: 0, s: 100, b: 100 });
+  const [color, setColor] = useState<Color>({ h: 0, s: 0, b: 0 });
   useEffect(() => {
     const loadDeviceColor = async () => {
       try {
