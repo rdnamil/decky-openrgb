@@ -99,6 +99,7 @@ class Plugin:
 
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
+        self._client_lock = asyncio.Lock()
         self._connect();
         decky.logger.info("OpenRGB plugin started")
 
@@ -115,17 +116,31 @@ class Plugin:
         pass
 
     async def toggle(self, state: bool) -> None:
-        if (state):
-            _load_state(self.client)
-        else:
-            _save_state(self.client)
-            _clear(self.client)
+        async with self._client_lock:
+            if state:
+                _load_state(self.client)
+            else:
+                _save_state(self.client)
+                _clear(self.client)
 
     async def getDevices(self) -> list:
-        return list(map(_device, self.client.ee_devices))
+        async with self._client_lock:
+            return list(map(_device, self.client.ee_devices))
 
     async def getDeviceColor(self, device_id: int) -> tuple[float, float, float]:
-        return _rgb_to_hsv(_getDeviceFromId(self.client, device_id).colors[0])
+        async with self._client_lock:
+            device = _getDeviceFromId(self.client, device_id)
+
+            if device is None:
+                raise ValueError(f"OpenRGB device {device_id} was not found or has no colors")
+
+            return _rgb_to_hsv(device.colors[0])
 
     async def setDeviceColor(self, device_id: int, h: float, s: float, b: float) -> None:
-        _getDeviceFromId(self.client, device_id).set_color(RGBColor.fromHSV(h, s, b))
+        async with self._client_lock:
+            device = _getDeviceFromId(self.client, device_id)
+
+            if device is None:
+                raise ValueError(f"OpenRGB device {device_id} was not found")
+
+            device.set_color(RGBColor.fromHSV(h, s, b))

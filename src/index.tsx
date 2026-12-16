@@ -17,8 +17,18 @@ import {
   toaster,
   // routerHook
 } from "@decky/api"
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { FaLightbulb } from "react-icons/fa";
+
+let openRGBQueue: Promise<unknown> = Promise.resolve()
+
+function enqueueOpenRGB<T>(operation: () => Promise<T>): Promise<T> {
+  const result = openRGBQueue.then(operation, operation);
+
+  openRGBQueue = result.then(() => undefined, () => undefined);
+
+  return result;
+}
 
 interface Device {
   id: number,
@@ -48,10 +58,11 @@ function hsvToHex(h: number, s: number, v: number) {
 function DevicePanel({ device }: { device: Device }) {
   const getDeviceColor = callable<[device_id: number], [number, number, number]>("getDeviceColor");
   const [color, setColor] = useState<Color>({ h: 0, s: 100, b: 100 });
+
   useEffect(() => {
     const loadDeviceColor = async () => {
       try {
-        const [h, s, b] = await getDeviceColor(device.id);
+        const [h, s, b] = await enqueueOpenRGB(() => getDeviceColor(device.id));
         setColor({ h, s, b });
       } catch (error) {
         console.error("Failed to get device color: ", error);
@@ -61,14 +72,52 @@ function DevicePanel({ device }: { device: Device }) {
     loadDeviceColor();
   }, [device.id]);
 
-  const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
-  const update = async ({ h, s, b }: { h: number, s: number, b: number }) => {
+  const updateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingColor = useRef<Color | null>(null);
+  const sendingColor = useRef(false);
+
+  const flushColor = async () => {
+    if (sendingColor.current) return;
+
+    sendingColor.current = true;
+
     try {
-      await setDeviceColor(device.id, h, s, b);
+      while (pendingColor.current != null) {
+        const next = pendingColor.current;
+        pendingColor.current = null;
+
+        await enqueueOpenRGB(() => setDeviceColor(device.id, next.h, next.s, next.b));
+      }
     } catch (error) {
       console.error("Failed to update device color: ", error);
+    } finally {
+      sendingColor.current = false;
+
+      if (pendingColor.current != null) void flushColor();
     }
   };
+
+  const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
+  const update = (next: Color) => {
+    pendingColor.current = next;
+
+    if (updateTimer.current != null) {
+      clearTimeout(updateTimer.current);
+    }
+
+    updateTimer.current = setTimeout(() => {
+      updateTimer.current = null;
+      void flushColor();
+    }, 50);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (updateTimer.current !== null) {
+        clearTimeout(updateTimer.current);
+      }
+    };
+  }, []);
   const HUE_SLIDER_CSS = `
 .OpenRGB_HueSlider .${gamepadSliderClasses.SliderTrack} {
   --left-track-color: #0000;
@@ -187,7 +236,7 @@ function Content() {
     setEnabled(state);
 
     try {
-      await toggle(state);
+      await enqueueOpenRGB(() => toggle(state));
     } catch (error) {
       console.error("Failed to toggle OpenRGB: ", error);
       setEnabled(!state);
@@ -197,7 +246,7 @@ function Content() {
   useEffect(() => {
     const loadDevices = async () => {
       try {
-        const result = await getDevices();
+        const result = await enqueueOpenRGB(() => getDevices());
         setDevices(result);
       } catch (error) {
         console.error("Failed to get devices: ", error);
