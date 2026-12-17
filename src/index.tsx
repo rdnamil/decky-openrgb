@@ -70,11 +70,22 @@ function hsvToHex(h: number, s: number, v: number) {
 
 function DevicePanel({ device }: { device: Device }) {
 
+  const [keys, setKeys] = useState<Keys>(device.keys);
   const zoneOptions = [{ "label": "Entire Device", "data": -1 }, ...device.zones.map(z => ({ "label": z.name, "data": z.id }))];
-  const [zoneKey, setZoneKey] = useState(device.keys.zone);
+  const ledOptions = [{ "label": keys.zone < 0? "Entire Device" : "Entire Zone", "data": -1 },
+    ...(keys.zone < 0
+      ? device.leds
+      : device.zones.find(z => keys.zone == z.id)?.leds ?? []
+    ).map(l => ({ "label": l.name, "data": l.id }))];
 
-  const ledOptions = [{ "label": "Entire Zone", "data": -1 }, ...device.leds.map(l => ({ "label": l.name, "data": l.id }))];
-  const [ledKey, setLedKey] = useState(device.keys.led);
+  const setDeviceKeys = callable<[device_id: number, zone: number, led: number], void>("setDeviceKeys");
+  const updateDeviceKeys = async ({ zone, led }: { zone: number, led: number }) => {
+    try {
+      await setDeviceKeys(device.id, zone, led);
+    } catch (error) {
+      console.error("Failed to update device keys: ", error);
+    }
+  };
 
   const [color, setColor] = useState<Color>(device.color);
 
@@ -120,15 +131,23 @@ function DevicePanel({ device }: { device: Device }) {
       <DropdownItem
         label="Zone"
         rgOptions={zoneOptions}
-        selectedOption={zoneKey}
-        onChange={(o) => setZoneKey(o.data)}
+        selectedOption={keys.zone}
+        onChange={(o) => {
+          const next = { ...keys, zone: o.data, led: -1 };
+          setKeys(next);
+          updateDeviceKeys(next);
+        }}
         bottomSeparator="none" />
 
       <DropdownItem
         label="LED"
         rgOptions={ledOptions}
-        selectedOption={ledKey}
-        onChange={(o) => setLedKey(o.data)}
+        selectedOption={keys.led}
+        onChange={(o) => {
+          const next = { ...keys, led: o.data };
+          setKeys(next);
+          updateDeviceKeys(next);
+        }}
         bottomSeparator="none" />
 
       <Field label="Color" bottomSeparator="none">
