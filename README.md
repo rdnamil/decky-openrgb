@@ -34,8 +34,8 @@ Special thanks to the OpenRGB project and its contributors.
 
 ## TODO
 
-- [ ] Configure colors per zone.
-- [ ] Configure colors per individual LED.
+- [x] Configure colors per zone.
+- [x] Configure colors per individual LED.
 - [ ] Add support for OpenRGB effects.
 - [ ] Add support for profile management.
 
