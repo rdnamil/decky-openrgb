@@ -94,6 +94,12 @@ def _rgb_to_hsv(color: RGBColor) -> dict:
 def _getDeviceFromId(client: OpenRGBClient, device_id: int) -> Device:
     return next(device for device in client.devices if device.id == device_id)
 
+def _getZoneFromId(client: OpenRGBClient, device_id: int, zone_id: int) -> Zone:
+    return next(zone for zone in _getDeviceFromId(client, device_id).zones if zone.id == zone_id)
+
+def _getLedFromId(client: OpenRGBClient, device_id: int, led_id: int) -> LED:
+    return next(led for led in _getDeviceFromId(client, device_id).leds if led.id == led_id)
+
 def _device(device: Device, keys: dict) -> dict:
     return {
         "id": device.id,
@@ -213,4 +219,18 @@ class Plugin:
             if device is None:
                 raise ValueError(f"OpenRGB device {device_id} was not found")
             device.set_color(RGBColor.fromHSV(h, s, b), fast=True)
+
+    async def setZoneColor(self, device_id: int, zone_id: int, h: float, s: float, b: float) -> None:
+        if self.client is not None:
+            zone = _getZoneFromId(self.client, device_id, zone_id)
+            if zone is None:
+                raise ValueError(f"OpenRGB zone {zone_id} was not found")
+            zone.set_color(RGBColor.fromHSV(h, s, b), fast=True)
+
+    async def setLedColor(self, device_id: int, led_id: int, h: float, s: float, b: float) -> None:
+        if self.client is not None:
+            led = _getLedFromId(self.client, device_id, led_id)
+            if led is None:
+                raise ValueError(f"OpenRGB zone {led_id} was not found")
+            led.set_color(RGBColor.fromHSV(h, s, b), fast=True)
 

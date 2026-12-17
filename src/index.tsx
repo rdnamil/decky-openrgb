@@ -87,12 +87,23 @@ function DevicePanel({ device }: { device: Device }) {
     }
   };
 
-  const [color, setColor] = useState<Color>(device.color);
+  const [color, setColor] = useState<Color>(() => {
+    if (keys.led > 0) return device.leds.find(l => keys.led == l.id)?.color ?? device.color;
+
+    if (keys.zone > 0) return device.zones.find(z => keys.zone == z.id)?.color ?? device.color;
+
+    return device.color;
+  });
 
   const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
-  const updateDeviceColor = async ({ h, s, b }: { h: number, s: number, b: number }) => {
+  const setZoneColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setZoneColor");
+  const setLedColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setLedColor");
+
+  const updateColor = async (color: Color) => {
     try {
-      await setDeviceColor(device.id, h, s, b);
+      if (keys.led >= 0) await setLedColor(device.id, keys.led, color.h, color.s, color.b);
+      else if (keys.zone >= 0) await setZoneColor(device.id, keys.zone, color.h, color.s, color.b);
+      else await setDeviceColor(device.id, color.h, color.s, color.b);
     } catch (error) {
       console.error("Failed to update device color: ", error);
     }
@@ -177,7 +188,7 @@ function DevicePanel({ device }: { device: Device }) {
           onChange={(value) => {
             const next = { ...color, h: value };
             setColor(next);
-            updateDeviceColor(next);
+            updateColor(next);
           }}
           showValue
           valueSuffix="°"
@@ -195,7 +206,7 @@ function DevicePanel({ device }: { device: Device }) {
           onChange={(value) => {
             const next = { ...color, s: value };
             setColor(next);
-            updateDeviceColor(next);
+            updateColor(next);
           }}
           showValue
           valueSuffix="%"
@@ -212,7 +223,7 @@ function DevicePanel({ device }: { device: Device }) {
           onChange={(value) => {
             const next = { ...color, b: value };
             setColor(next);
-            updateDeviceColor(next);
+            updateColor(next);
           }}
           showValue
           valueSuffix="%" />
