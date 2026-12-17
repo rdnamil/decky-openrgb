@@ -8,7 +8,7 @@ import colorsys
 import asyncio
 from settings import SettingsManager
 from openrgb import OpenRGBClient
-from openrgb.orgb import Device
+from openrgb.orgb import LED, Device, Zone
 from openrgb.utils import RGBColor
 
 SERVER_HOST="127.0.0.1"
@@ -86,18 +86,45 @@ def _RGBColor(color: dict) -> RGBColor:
         color["b"]
     )
 
-def _rgb_to_hsv(color: RGBColor) -> tuple[float, float, float]:
-    h, s, v = colorsys.rgb_to_hsv(color.red /255, color.green /255, color.blue /255)
-    return h *360, s *100, v *100
+def _rgb_to_hsv(color: RGBColor) -> dict:
+    h, s, b = colorsys.rgb_to_hsv(color.red /255, color.green /255, color.blue /255)
+    # return h *360, s *100, v *100
+    return { "h": h* 360, "s": s *100, "b": b*100 }
 
 def _getDeviceFromId(client: OpenRGBClient, device_id: int) -> Device:
     return next(device for device in client.devices if device.id == device_id)
 
-def _device(device: Device) -> dict:
+def _device(device: Device, keys: dict) -> dict:
     return {
         "id": device.id,
-        "name": device.name
+        "name": device.name,
+        "color": _rgb_to_hsv(device.colors[0]),
+        "zones": list(map(_zone, device.zones)),
+        "leds": list(map(_led, device.leds)),
+        "keys": keys
     }
+
+def _zone(zone: Zone) -> dict:
+    return {
+        "id": zone.id,
+        "name": zone.name,
+        "color": _rgb_to_hsv(zone.colors[0]),
+        "leds": list(map(_led, zone.leds))
+    }
+
+def _led(led: LED) -> dict:
+    return {
+        "id": led.id,
+        "name": led.name,
+        "color": _rgb_to_hsv(led.colors[0])
+    }
+
+def _key(device: Device, keys: list) -> dict:
+    key = next((key for key in keys if key["id"] == device.id), None)
+    if key is None:
+        return { "id": device.id, "zone": -1, "led": -1 }
+
+    return key
 
 def _clear(client: OpenRGBClient) -> None:
     client.clear()
@@ -106,7 +133,7 @@ class Plugin:
     def _connect(self):
         self.client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
         for device in self.client.ee_devices:
-            device.set_mode('direct')
+            device.set_custom_mode()
 
         self.enabled = _load_state(self.client)
 
@@ -124,6 +151,7 @@ class Plugin:
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
         self.client = None
+        self.keys = []
         self._connection_task = asyncio.create_task(self.__connection_loop())
         decky.logger.info("OpenRGB plugin started")
 
@@ -157,18 +185,27 @@ class Plugin:
 
     async def getDevices(self) -> list:
         if self.client is not None:
-            return list(map(_device, self.client.ee_devices))
+            self.keys = [_key(device, self.keys) for device in self.client.ee_devices]
+
+            return [_device(device, key) for device, key in zip(self.client.ee_devices, self.keys)]
 
         return []
 
-    async def getDeviceColor(self, device_id: int) -> tuple[float, float, float]:
-        if self.client is not None:
-            device = _getDeviceFromId(self.client, device_id)
-            if device is None or not device.colors:
-                raise ValueError(f"OpenRGB device {device_id} was not found or has no colors")
-            return _rgb_to_hsv(device.colors[0])
+    async def getDeviceKeys(self, device_id: int) -> dict:
+        deviceKeys = next((key for key in self.keys if key["id"] == device_id), None)
 
-        return (0.0, 0.0, 0.0)
+        if deviceKeys is None:
+            key = { "id": device_id, "zone": -1, "led": -1 }
+            self.keys.append(key)
+            return key
+
+        return deviceKeys
+
+    async def setDeviceKeys(self, device_id: int, zone_key: int, led_key: int) -> None:
+        keys = await self.getDeviceKeys(device_id)
+
+        keys["zone"] = zone_key
+        keys["led"] = led_key
 
     async def setDeviceColor(self, device_id: int, h: float, s: float, b: float) -> None:
         if self.client is not None:
@@ -176,3 +213,4 @@ class Plugin:
             if device is None:
                 raise ValueError(f"OpenRGB device {device_id} was not found")
             device.set_color(RGBColor.fromHSV(h, s, b), fast=True)
+

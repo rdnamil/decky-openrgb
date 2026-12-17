@@ -6,6 +6,7 @@ import {
   ToggleField,
   SliderField,
   TextField,
+  DropdownItem,
   gamepadSliderClasses,
   staticClasses
 } from "@decky/ui";
@@ -24,12 +25,33 @@ interface Device {
   id: number,
   name: string
   color: Color
+  zones: Zone[]
+  leds: Led[]
+  keys: Keys
+}
+
+interface Zone {
+  id: number
+  name: string
+  color: Color
+  leds: Led[]
+}
+
+interface Led {
+  id: number
+  name: string
+  color: Color
 }
 
 interface Color {
   h: number,
   s: number,
   b: number
+}
+
+interface Keys {
+  zone: number
+  led: number
 }
 
 const getEnabled = callable<[], boolean>("getEnabled");
@@ -47,30 +69,25 @@ function hsvToHex(h: number, s: number, v: number) {
 }
 
 function DevicePanel({ device }: { device: Device }) {
-  const getDeviceColor = callable<[device_id: number], [number, number, number]>("getDeviceColor");
-  const [color, setColor] = useState<Color>({ h: 0, s: 0, b: 0 });
-  useEffect(() => {
-    const loadDeviceColor = async () => {
-      try {
-        const [h, s, b] = await getDeviceColor(device.id);
-        setColor({ h, s, b });
-      } catch (error) {
-        console.error("Failed to get device color: ", error);
-      }
-    };
 
-    loadDeviceColor();
-  }, [device.id]);
+  const zoneOptions = [{ "label": "Entire Device", "data": -1 }, ...device.zones.map(z => ({ "label": z.name, "data": z.id }))];
+  const [zoneKey, setZoneKey] = useState(device.keys.zone);
+
+  const ledOptions = [{ "label": "Entire Zone", "data": -1 }, ...device.leds.map(l => ({ "label": l.name, "data": l.id }))];
+  const [ledKey, setLedKey] = useState(device.keys.led);
+
+  const [color, setColor] = useState<Color>(device.color);
 
   const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
-  const update = async ({ h, s, b }: { h: number, s: number, b: number }) => {
+  const updateDeviceColor = async ({ h, s, b }: { h: number, s: number, b: number }) => {
     try {
       await setDeviceColor(device.id, h, s, b);
     } catch (error) {
       console.error("Failed to update device color: ", error);
     }
   };
-  const HUE_SLIDER_CSS = `
+
+    const HUE_SLIDER_CSS = `
 .OpenRGB_HueSlider .${gamepadSliderClasses.SliderTrack} {
   --left-track-color: #0000;
   --colored-toggles-main-color: #0000;
@@ -97,20 +114,23 @@ function DevicePanel({ device }: { device: Device }) {
   );
 }
 `;
-  const BRIGHTNESS_SLIDER_CSS = `
-.OpenRGB_BrightnessSlider .${gamepadSliderClasses.SliderTrack} {
-  --left-track-color: #0000;
-  --colored-toggles-main-color: #0000;
-  background: linear-gradient(
-    90deg,
-    hsl(0, 0%, 0%),
-    hsl(0, 0%, 100%)
-  );
-}
-`;
 
   return (
     <PanelSection title={device.name}>
+      <DropdownItem
+        label="Zone"
+        rgOptions={zoneOptions}
+        selectedOption={zoneKey}
+        onChange={(o) => setZoneKey(o.data)}
+        bottomSeparator="none" />
+
+      <DropdownItem
+        label="LED"
+        rgOptions={ledOptions}
+        selectedOption={ledKey}
+        onChange={(o) => setLedKey(o.data)}
+        bottomSeparator="none" />
+
       <Field label="Color" bottomSeparator="none">
         <div style={{
           display: "flex",
@@ -126,6 +146,7 @@ function DevicePanel({ device }: { device: Device }) {
             background: hsvToHex(color.h, color.s, color.b) }}/>
         </div>
       </Field>
+
       <div className="OpenRGB_HueSlider">
         <style>{HUE_SLIDER_CSS}</style>
         <SliderField
@@ -137,12 +158,13 @@ function DevicePanel({ device }: { device: Device }) {
           onChange={(value) => {
             const next = { ...color, h: value };
             setColor(next);
-            update(next);
+            updateDeviceColor(next);
           }}
           showValue
           valueSuffix="°"
           bottomSeparator="none" />
       </div>
+
       <div className="OpenRGB_SaturationSlider">
         <style>{SATURATION_SLIDER_CSS}</style>
         <SliderField
@@ -154,14 +176,14 @@ function DevicePanel({ device }: { device: Device }) {
           onChange={(value) => {
             const next = { ...color, s: value };
             setColor(next);
-            update(next);
+            updateDeviceColor(next);
           }}
           showValue
           valueSuffix="%"
           bottomSeparator="none" />
       </div>
+
       <div className="OpenRGB_BrightnessSlider">
-        <style>{BRIGHTNESS_SLIDER_CSS}</style>
         <SliderField
           label="Brightness"
           value={Math.round(color.b)}
@@ -171,7 +193,7 @@ function DevicePanel({ device }: { device: Device }) {
           onChange={(value) => {
             const next = { ...color, b: value };
             setColor(next);
-            update(next);
+            updateDeviceColor(next);
           }}
           showValue
           valueSuffix="%" />
