@@ -16,12 +16,7 @@ SERVER_HOST="127.0.0.1"
 SERVER_PORT=6742
 CLIENT_NAME="Decky-OpenRGB"
 
-_state = SettingsManager(
-    name="OpenRGB",
-    settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"]
-)
-
-def _save_state(client: OpenRGBClient, enabled: bool = True, profile: str = "state") -> bool:
+def _save_state(client: OpenRGBClient, enabled: bool = True, profile: str = "saved_state") -> bool:
     devices = []
 
     client.update()
@@ -44,14 +39,16 @@ def _save_state(client: OpenRGBClient, enabled: bool = True, profile: str = "sta
             "leds": leds
         })
 
-    _state.setSetting(profile, devices)
-    _state.setSetting("enabled", enabled)
+    settings = SettingsManager(name = profile, settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"])
+    settings.setSetting("devices", devices)
+    settings.setSetting("enabled", enabled)
 
     return enabled
 
-def _load_state(client: OpenRGBClient, profile: str = "state") -> bool:
-    saved_devices = _state.getSetting(profile, [])
-    enabled = _state.getSetting("enabled")
+def _load_state(client: OpenRGBClient, profile: str = "saved_state") -> bool:
+    settings = SettingsManager(name = profile, settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"])
+    saved_devices = settings.getSetting("devices", [])
+    enabled = settings.getSetting("enabled")
 
     for saved_device in saved_devices:
         device = next((device for device in client.devices if device.name == saved_device["name"]), None)
@@ -79,6 +76,16 @@ def _load_state(client: OpenRGBClient, profile: str = "state") -> bool:
         device.set_colors(colors)
 
     return enabled or False
+
+def _toggle_enabled(client: OpenRGBClient, enabled: bool) -> bool:
+    if enabled:
+        settings = SettingsManager(name = "saved_state", settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"])
+        settings.setSetting("enabled", enabled)
+        return _load_state(client)
+    else:
+        _enabled = _save_state(client, enabled)
+        _clear(client)
+        return _enabled
 
 def _RGBColor(color: dict) -> RGBColor:
     return RGBColor(
@@ -167,7 +174,6 @@ def _fade(client: OpenRGBClient, out: bool = False, duration: int = 1) -> None:
 
         time.sleep(duration /num_steps)
 
-
 class Plugin:
     def _connect(self):
         self.client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
@@ -218,12 +224,8 @@ class Plugin:
         return self.enabled
 
     async def toggle(self, enabled: bool) -> None:
-        if enabled and self.client is not None:
-            _state.setSetting("enabled", enabled)
-            self.enabled = _load_state(self.client)
-        elif self.client is not None:
-            self.enabled = _save_state(self.client, enabled)
-            _clear(self.client)
+        if self.client is not None:
+            self.enabled = _toggle_enabled(self.client, enabled)
 
     async def getDevices(self) -> list:
         if self.client is not None:
