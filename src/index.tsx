@@ -6,7 +6,7 @@ import {
   ToggleField,
   SliderField,
   TextField,
-  DropdownItem,
+  Dropdown,
   gamepadSliderClasses,
   staticClasses
 } from "@decky/ui";
@@ -139,27 +139,32 @@ function DevicePanel({ device }: { device: Device }) {
 
   return (
     <PanelSection title={device.name}>
-      <DropdownItem
-        label="Zone"
+      <div style={{
+        display: "flex",
+        flexDirection: "column",
+        width: "100%",
+        gap: "6px" }}>
+
+        <div style={{ fontSize: "12px", fontWeight: 600 }}>Zone</div>
+        <Dropdown
         rgOptions={zoneOptions}
         selectedOption={keys.zone}
         onChange={(o) => {
           const next = { ...keys, zone: o.data, led: -1 };
           setKeys(next);
           updateDeviceKeys(next);
-        }}
-        bottomSeparator="none" />
+        }} />
 
-      <DropdownItem
-        label="LED"
+        <div style={{ fontSize: "12px", fontWeight: 600 }}>LED</div>
+        <Dropdown
         rgOptions={ledOptions}
         selectedOption={keys.led}
         onChange={(o) => {
           const next = { ...keys, led: o.data };
           setKeys(next);
           updateDeviceKeys(next);
-        }}
-        bottomSeparator="none" />
+        }} />
+      </div>
 
       <Field label="Color" bottomSeparator="none">
         <div style={{
