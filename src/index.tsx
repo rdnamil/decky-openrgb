@@ -90,9 +90,9 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
   };
 
   const getColor = () => {
-    if (keys.led > 0) return device.leds.find(l => keys.led == l.id)?.color ?? device.color;
+    if (keys.led >= 0) return device.leds.find(l => keys.led == l.id)?.color ?? device.color;
 
-    if (keys.zone > 0) return device.zones.find(z => keys.zone == z.id)?.color ?? device.color;
+    if (keys.zone >= 0) return device.zones.find(z => keys.zone == z.id)?.color ?? device.color;
 
     return device.color;
   }
@@ -274,18 +274,17 @@ function Content() {
   }
 
   const [devices, setDevices] = useState<Device[]>([]);
+  const refreshDevices = async () => {
+    try {
+      const result = await getDevices();
+      setDevices(result);
+    } catch (error) {
+      console.error("Failed to get devices: ", error);
+    }
+  }
 
   useEffect(() => {
-    const loadDevices = async () => {
-      try {
-        const result = await getDevices();
-        setDevices(result);
-      } catch (error) {
-        console.error("Failed to get devices: ", error);
-      }
-    };
-
-    loadDevices();
+    void refreshDevices();
   }, []);
 
   return (
@@ -311,9 +310,17 @@ function Content() {
         <ButtonItem
           layout="below"
           bottomSeparator="none"
-          onClick={
-            async () => { await loadProfile("test");
-            setRefreshSignal(prev => prev +1);
+          onClick={async () => {
+            try {
+              const success = await loadProfile("test");
+
+              if (success) {
+                await refreshDevices();
+                setRefreshSignal(prev => prev +1);
+              }
+            } catch (error) {
+              console.error("Failed to load profile: ", error);
+            }
           }} >
           Load Profile
         </ButtonItem>
