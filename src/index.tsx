@@ -3,6 +3,7 @@ import {
   Menu,
   MenuItem,
   PanelSection,
+  PanelSectionRow,
   Field,
   ToggleField,
   SliderField,
@@ -167,100 +168,106 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
 
   return (
     <PanelSection title={device.name}>
-      <div style={{
-        display: "flex",
-        flexDirection: "column",
-        width: "100%",
-        gap: "6px" }}>
-
-        <div style={{ fontSize: "12px", fontWeight: 600 }}>Zone</div>
-        <Dropdown
-        rgOptions={zoneOptions}
-        selectedOption={keys.zone}
-        onChange={(o) => {
-          const next = { ...keys, zone: o.data, led: -1 };
-          setKeys(next);
-          updateDeviceKeys(next);
-        }} />
-
-        <div style={{ fontSize: "12px", fontWeight: 600 }}>LED</div>
-        <Dropdown
-        rgOptions={ledOptions}
-        selectedOption={keys.led}
-        onChange={(o) => {
-          const next = { ...keys, led: o.data };
-          setKeys(next);
-          updateDeviceKeys(next);
-        }} />
-      </div>
-
-      <Field label="Color" bottomSeparator="none">
+      <PanelSectionRow>
         <div style={{
           display: "flex",
-          alignItems: "center",
-          fontFamily: "monospace",
-          gap: 8 }}>
-          {hsvToHex(color.h, color.s, color.b)}
-          <div style={{
-            width: 56,
-            height: 22,
-            borderRadius: 4,
-            border: "1px solid rgba(255,255,255,0.35)",
-            background: hsvToHex(color.h, color.s, color.b) }}/>
+          flexDirection: "column",
+          width: "100%",
+          gap: "6px" }}>
+
+          <div style={{ fontSize: "12px", fontWeight: 600 }}>Zone</div>
+          <Dropdown
+          rgOptions={zoneOptions}
+          selectedOption={keys.zone}
+          onChange={(o) => {
+            const next = { ...keys, zone: o.data, led: -1 };
+            setKeys(next);
+            updateDeviceKeys(next);
+          }} />
+
+          <div style={{ fontSize: "12px", fontWeight: 600 }}>LED</div>
+          <Dropdown
+          rgOptions={ledOptions}
+          selectedOption={keys.led}
+          onChange={(o) => {
+            const next = { ...keys, led: o.data };
+            setKeys(next);
+            updateDeviceKeys(next);
+          }} />
         </div>
-      </Field>
-
-      <div className="OpenRGB_HueSlider">
-        <style>{HUE_SLIDER_CSS}</style>
-        <SliderField
-          label="Hue"
-          value={Math.round(color.h)}
-          min={0}
-          max={360}
-          step={1}
-          onChange={(value) => {
-            const next = { ...color, h: value };
-            setColor(next);
-            updateColor(next);
-          }}
-          showValue
-          valueSuffix="°"
-          bottomSeparator="none" />
-      </div>
-
-      <div className="OpenRGB_SaturationSlider">
-        <style>{SATURATION_SLIDER_CSS}</style>
-        <SliderField
-          label="Saturation"
-          value={Math.round(color.s)}
-          min={0}
-          max={100}
-          step={1}
-          onChange={(value) => {
-            const next = { ...color, s: value };
-            setColor(next);
-            updateColor(next);
-          }}
-          showValue
-          valueSuffix="%"
-          bottomSeparator="none" />
-      </div>
-
-      <div className="OpenRGB_BrightnessSlider">
-        <SliderField
-          label="Brightness"
-          value={Math.round(color.b)}
-          min={0}
-          max={100}
-          step={1}
-          onChange={(value) => {
-            const next = { ...color, b: value };
-            setColor(next);
-            updateColor(next);
-          }}
-          showValue
-          valueSuffix="%" />
-      </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <Field label="Color" bottomSeparator="none">
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            fontFamily: "monospace",
+            gap: 8 }}>
+            {hsvToHex(color.h, color.s, color.b)}
+            <div style={{
+              width: 56,
+              height: 22,
+              borderRadius: 4,
+              border: "1px solid rgba(255,255,255,0.35)",
+              background: hsvToHex(color.h, color.s, color.b) }}/>
+          </div>
+        </Field>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <div className="OpenRGB_HueSlider">
+          <style>{HUE_SLIDER_CSS}</style>
+          <SliderField
+            label="Hue"
+            value={Math.round(color.h)}
+            min={0}
+            max={360}
+            step={1}
+            onChange={(value) => {
+              const next = { ...color, h: value };
+              setColor(next);
+              updateColor(next);
+            }}
+            showValue
+            valueSuffix="°"
+            bottomSeparator="none" />
+        </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <div className="OpenRGB_SaturationSlider">
+          <style>{SATURATION_SLIDER_CSS}</style>
+          <SliderField
+            label="Saturation"
+            value={Math.round(color.s)}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(value) => {
+              const next = { ...color, s: value };
+              setColor(next);
+              updateColor(next);
+            }}
+            showValue
+            valueSuffix="%"
+            bottomSeparator="none" />
+        </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <div className="OpenRGB_BrightnessSlider">
+          <SliderField
+            label="Brightness"
+            value={Math.round(color.b)}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(value) => {
+              const next = { ...color, b: value };
+              setColor(next);
+              updateColor(next);
+            }}
+            showValue
+            valueSuffix="%" />
+        </div>
+      </PanelSectionRow>
     </PanelSection>
   );
 }
@@ -348,10 +355,12 @@ function Content() {
   return (
     <>
       <PanelSection>
-        <ToggleField
-          label="Enabled"
-          checked={enabled}
-          onChange={onEnabledChanged} />
+        <PanelSectionRow>
+          <ToggleField
+            label="Enabled"
+            checked={enabled}
+            onChange={onEnabledChanged} />
+        </PanelSectionRow>
       </PanelSection>
 
       {enabled && devices.map(device => (
@@ -359,36 +368,42 @@ function Content() {
       ))}
 
       <PanelSection title="Profiles">
-        <ButtonItem
-          layout="below"
-          bottomSeparator="none"
-          onClick={() => {
-            showModal(
-              <TextInputModal
-                title="Save Profile"
-                onSubmit={async (name) => {
-                  try {
-                    const success = await saveProfile(name);
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            bottomSeparator="none"
+            onClick={() => {
+              showModal(
+                <TextInputModal
+                  title="Save Profile"
+                  onSubmit={async (name) => {
+                    try {
+                      const success = await saveProfile(name);
 
-                    if (success) {
-                      console.log(`Saved profile: ${name}`);
-                      notify(`Saved profile "${name}"`);
+                      if (success) {
+                        console.log(`Saved profile: ${name}`);
+                        notify(`Saved profile "${name}"`);
+                      }
+                    } catch (error) {
+                      console.error("Failed to save profile: ", error);
+                      notify(`Couldn't save profile "${name}"`);
                     }
-                  } catch (error) {
-                    console.error("Failed to save profile: ", error);
-                    notify(`Couldn't save profile "${name}"`);
-                  }
-                }} />
-            );
-          }} >Save Profile</ButtonItem>
-        <ButtonItem
-          layout="below"
-          bottomSeparator="none"
-          onClick={(e) => listProfiles(e, "load")} >Load Profile</ButtonItem>
-        <ButtonItem
-          layout="below"
-          bottomSeparator="none"
-          onClick={(e) => listProfiles(e, "delete")} >Delete Profile</ButtonItem>
+                  }} />
+              );
+            }} >Save Profile</ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            bottomSeparator="none"
+            onClick={(e) => listProfiles(e, "load")} >Load Profile</ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            bottomSeparator="none"
+            onClick={(e) => listProfiles(e, "delete")} >Delete Profile</ButtonItem>
+        </PanelSectionRow>
       </PanelSection>
     </>
   );
