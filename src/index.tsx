@@ -78,8 +78,8 @@ const showListMenu = (anchor: EventTarget | Window, title: string, items: string
     anchor
   );
 };
-const notify = (body: string, critical = false) => {
-  toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical });
+const notify = (body: string, critical = false, timeout = 300) => {
+  setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
 }
 
 function hsvToHex(h: number, s: number, v: number) {
@@ -321,9 +321,9 @@ function Content() {
             const success = await loadProfile(name);
 
             if (success) {
+              notify(`Loaded profile "${name}"`);
               await refreshDevices();
               setRefreshSignal(prev => prev +1);
-              notify(`Loaded profile "${name}"`);
             }
           } else {
             showModal(
@@ -332,9 +332,17 @@ function Content() {
                 strDescription={`Delete ${name}?`}
                 strOKButtonText="Delete"
                 bDestructiveWarning
-                onOK={() => deleteProfile(name)} />
+                onOK={async () => {
+                  try {
+                    const success = await deleteProfile(name);
+
+                    if (success) notify(`Deleted profile "${name}"`);
+                  } catch (error) {
+                    console.error(`Failed to ${mode} profile: `, error);
+                    notify(`Couldn't ${mode} profile "${name}"`);
+                  }
+                }} />
             );
-            notify(`Deleted profile "${name}"`);
           }
         } catch (error) {
           console.error(`Failed to ${mode} profile: `, error);
