@@ -77,6 +77,9 @@ const showListMenu = (anchor: EventTarget | Window, title: string, items: string
     anchor
   );
 };
+const notify = (body: string, critical = false) => {
+  toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical });
+}
 
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100;
@@ -313,19 +316,22 @@ function Content() {
             if (success) {
               await refreshDevices();
               setRefreshSignal(prev => prev +1);
+              notify(`Loaded profile "${name}"`);
             }
           } else {
             showModal(
               <ConfirmModal
                 strTitle="Delete profile"
                 strDescription={`Delete ${name}?`}
-                strOKButton="Delete"
+                strOKButtonText="Delete"
                 bDestructiveWarning
                 onOK={() => deleteProfile(name)} />
             );
+            notify(`Deleted profile "${name}"`);
           }
         } catch (error) {
           console.error(`Failed to ${mode} profile: `, error);
+          notify(`Couldn't ${mode} profile "${name}"`);
         }
       }
 
@@ -366,9 +372,11 @@ function Content() {
 
                     if (success) {
                       console.log(`Saved profile: ${name}`);
+                      notify(`Saved profile "${name}"`);
                     }
                   } catch (error) {
                     console.error("Failed to save profile: ", error);
+                    notify(`Couldn't save profile "${name}"`);
                   }
                 }} />
             );
