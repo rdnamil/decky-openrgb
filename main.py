@@ -6,6 +6,7 @@ import os
 import decky
 import colorsys
 import asyncio
+import time
 from settings import SettingsManager
 from openrgb import OpenRGBClient
 from openrgb.orgb import LED, Device, Zone
@@ -135,6 +136,39 @@ def _key(device: Device, keys: list) -> dict:
 def _clear(client: OpenRGBClient) -> None:
     client.clear()
 
+def _fade(client: OpenRGBClient, out: bool = False) -> None:
+    devices = []
+
+    for device in client.ee_devices:
+        if out:
+            device.set_colors([RGBColor(0, 0, 0) for _ in device.leds], fast = True)
+
+        leds = []
+
+        for led in device.leds:
+            color = _rgb_to_hsv(led.colors[0])
+            leds.append({
+                "led": led,
+                "h": color["h"],
+                "s": color["s"],
+                "max": color["b"]
+            })
+
+        devices.append({ "device": device, "leds": leds })
+
+    duration = 1
+    num_steps = 100
+
+    for step in range(num_steps +1):
+        for device in devices:
+            device["device"].set_colors([
+                RGBColor.fromHSV(led["h"], led["s"], led["max"] *(1 -step /num_steps if out else step /num_steps))
+                for led in device["leds"]
+            ], fast = True)
+
+        time.sleep(duration /num_steps)
+
+
 class Plugin:
     def _connect(self):
         self.client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
@@ -142,6 +176,7 @@ class Plugin:
             device.set_custom_mode()
 
         self.enabled = _load_state(self.client)
+        _fade(self.client)
 
         decky.logger.info("Connected to OpenRGB SDK server")
 
@@ -166,6 +201,7 @@ class Plugin:
     async def _unload(self):
         if self.client is not None:
             _save_state(self.client, self.enabled)
+            _fade(self.client, True)
         decky.logger.info("Goodnight World!")
         pass
 
@@ -218,19 +254,19 @@ class Plugin:
             device = _getDeviceFromId(self.client, device_id)
             if device is None:
                 raise ValueError(f"OpenRGB device {device_id} was not found")
-            device.set_color(RGBColor.fromHSV(h, s, b), fast=True)
+            device.set_color(RGBColor.fromHSV(h, s, b), fast = True)
 
     async def setZoneColor(self, device_id: int, zone_id: int, h: float, s: float, b: float) -> None:
         if self.client is not None:
             zone = _getZoneFromId(self.client, device_id, zone_id)
             if zone is None:
                 raise ValueError(f"OpenRGB zone {zone_id} was not found")
-            zone.set_color(RGBColor.fromHSV(h, s, b), fast=True)
+            zone.set_color(RGBColor.fromHSV(h, s, b), fast = True)
 
     async def setLedColor(self, device_id: int, led_id: int, h: float, s: float, b: float) -> None:
         if self.client is not None:
             led = _getLedFromId(self.client, device_id, led_id)
             if led is None:
                 raise ValueError(f"OpenRGB zone {led_id} was not found")
-            led.set_color(RGBColor.fromHSV(h, s, b), fast=True)
+            led.set_color(RGBColor.fromHSV(h, s, b), fast = True)
 
