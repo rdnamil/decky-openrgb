@@ -39,14 +39,16 @@ def _save_state(client: OpenRGBClient, enabled: bool = True, profile: str = "sav
             "leds": leds
         })
 
-    settings = SettingsManager(name = profile, settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"])
+    sub_dir = "/profiles" if profile != "saved_state" else ""
+    settings = SettingsManager(name = profile, settings_directory=f"{os.environ['DECKY_PLUGIN_SETTINGS_DIR']}{sub_dir}")
     settings.setSetting("devices", devices)
     settings.setSetting("enabled", enabled)
 
     return enabled
 
 def _load_state(client: OpenRGBClient, profile: str = "saved_state") -> bool:
-    settings = SettingsManager(name = profile, settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"])
+    sub_dir = "/profiles" if profile != "saved_state" else ""
+    settings = SettingsManager(name = profile, settings_directory=f"{os.environ['DECKY_PLUGIN_SETTINGS_DIR']}{sub_dir}")
     saved_devices = settings.getSetting("devices", [])
     enabled = settings.getSetting("enabled")
 
@@ -271,4 +273,16 @@ class Plugin:
             if led is None:
                 raise ValueError(f"OpenRGB zone {led_id} was not found")
             led.set_color(RGBColor.fromHSV(h, s, b), fast = True)
+
+    async def saveProfile(self, name: str) -> bool:
+        if self.client is not None:
+            return _save_state(self.client, profile = name)
+
+        return False
+
+    async def loadProfile(self, name: str) -> bool:
+        if self.client is not None:
+            return _load_state(self.client, profile = name)
+
+        return False
 

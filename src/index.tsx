@@ -57,6 +57,8 @@ interface Keys {
 const getEnabled = callable<[], boolean>("getEnabled");
 const toggle = callable<[state: boolean], void>("toggle");
 const getDevices = callable<[], Device[]>("getDevices");
+const saveProfile = callable<[name: string], boolean>("saveProfile");
+const loadProfile = callable<[name: string], boolean>("loadProfile");
 
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100;
@@ -68,7 +70,7 @@ function hsvToHex(h: number, s: number, v: number) {
   return `#${hex(f(5))}${hex(f(3))}${hex(f(1))}`;
 }
 
-function DevicePanel({ device }: { device: Device }) {
+function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal: number }) {
 
   const [keys, setKeys] = useState<Keys>(device.keys);
   const zoneOptions = [{ "label": "Entire Device", "data": -1 }, ...device.zones.map(z => ({ "label": z.name, "data": z.id }))];
@@ -87,13 +89,18 @@ function DevicePanel({ device }: { device: Device }) {
     }
   };
 
-  const [color, setColor] = useState<Color>(() => {
+  const getColor = () => {
     if (keys.led > 0) return device.leds.find(l => keys.led == l.id)?.color ?? device.color;
 
     if (keys.zone > 0) return device.zones.find(z => keys.zone == z.id)?.color ?? device.color;
 
     return device.color;
-  });
+  }
+  const [color, setColor] = useState<Color>(getColor);
+
+  useEffect(() => {
+    setColor(getColor());
+  }, [refreshSignal]);
 
   const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
   const setZoneColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setZoneColor");
@@ -238,6 +245,8 @@ function DevicePanel({ device }: { device: Device }) {
 }
 
 function Content() {
+  const [refreshSignal, setRefreshSignal] = useState(0);
+
   const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
@@ -253,8 +262,6 @@ function Content() {
     loadEnabled();
   }, []);
 
-  const [devices, setDevices] = useState<Device[]>([]);
-
   const onEnabledChanged = async (state: boolean) => {
     setEnabled(state);
 
@@ -265,6 +272,8 @@ function Content() {
       setEnabled(!state);
     }
   }
+
+  const [devices, setDevices] = useState<Device[]>([]);
 
   useEffect(() => {
     const loadDevices = async () => {
@@ -289,8 +298,31 @@ function Content() {
       </PanelSection>
 
       {enabled && devices.map(device => (
-        <DevicePanel key={device.id} device={device} />
+        <DevicePanel key={device.id} device={device} refreshSignal={refreshSignal} />
       ))}
+
+      <PanelSection title="Profiles">
+        <ButtonItem
+          layout="below"
+          bottomSeparator="none"
+          onClick={async () => { await saveProfile("test"); }} >
+          Save Profile
+        </ButtonItem>
+        <ButtonItem
+          layout="below"
+          bottomSeparator="none"
+          onClick={
+            async () => { await loadProfile("test");
+            setRefreshSignal(prev => prev +1);
+          }} >
+          Load Profile
+        </ButtonItem>
+        <ButtonItem
+          layout="below"
+          bottomSeparator="none" >
+          Delete Profile
+        </ButtonItem>
+      </PanelSection>
     </>
   );
 };
