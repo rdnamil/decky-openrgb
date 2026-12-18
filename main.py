@@ -16,6 +16,19 @@ SERVER_HOST="127.0.0.1"
 SERVER_PORT=6742
 CLIENT_NAME="Decky-OpenRGB"
 
+def _get_states(client: OpenRGBClient) -> list[str]:
+    profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
+
+    if not os.path.exists(profiles_dir):
+        return []
+
+    return sorted(
+        file.removesuffix(".json")
+        for file in os.listdir(profiles_dir)
+        if file.endswith(".json")
+        and os.path.isfile(os.path.join(profiles_dir, file))
+    )
+
 def _save_state(client: OpenRGBClient, enabled: bool = True, profile: str = "saved_state") -> bool:
     devices = []
 
@@ -39,16 +52,18 @@ def _save_state(client: OpenRGBClient, enabled: bool = True, profile: str = "sav
             "leds": leds
         })
 
-    sub_dir = "/profiles" if profile != "saved_state" else ""
-    settings = SettingsManager(name = profile, settings_directory=f"{os.environ['DECKY_PLUGIN_SETTINGS_DIR']}{sub_dir}")
+    sub_dir = "profiles" if profile != "saved_state" else ""
+    settings_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], sub_dir)
+    settings = SettingsManager(name = profile, settings_directory=settings_dir)
     settings.setSetting("devices", devices)
     settings.setSetting("enabled", enabled)
 
     return enabled
 
 def _load_state(client: OpenRGBClient, profile: str = "saved_state") -> bool:
-    sub_dir = "/profiles" if profile != "saved_state" else ""
-    settings = SettingsManager(name = profile, settings_directory=f"{os.environ['DECKY_PLUGIN_SETTINGS_DIR']}{sub_dir}")
+    sub_dir = "profiles" if profile != "saved_state" else ""
+    settings_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], sub_dir)
+    settings = SettingsManager(name = profile, settings_directory=settings_dir)
     saved_devices = settings.getSetting("devices", [])
     enabled = settings.getSetting("enabled")
 
@@ -78,6 +93,26 @@ def _load_state(client: OpenRGBClient, profile: str = "saved_state") -> bool:
         device.set_colors(colors)
 
     return enabled or False
+
+def _remove_state(client: OpenRGBClient, profile: str) -> bool:
+    profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
+
+    if not profile or profile in (".", ".."):
+        return False
+
+    filename = f"{profile}.json"
+    filepath = os.path.join(profiles_dir, filename)
+
+    try:
+        if not os.path.isfile(filepath):
+            return False
+
+        os.remove(filepath)
+        return True
+
+    except OSError as error:
+        decky.logger.error(f"Failed to delete profile '{profile}: {error}'")
+        return False
 
 def _toggle_enabled(client: OpenRGBClient, enabled: bool) -> bool:
     if enabled:
@@ -274,6 +309,12 @@ class Plugin:
                 raise ValueError(f"OpenRGB zone {led_id} was not found")
             led.set_color(RGBColor.fromHSV(h, s, b), fast = True)
 
+    async def getProfiles(self) -> list[str]:
+        if self.client is not None:
+            return _get_states(self.client)
+
+        return []
+
     async def saveProfile(self, name: str) -> bool:
         if self.client is not None:
             return _save_state(self.client, profile = name)
@@ -286,3 +327,8 @@ class Plugin:
 
         return False
 
+    async def deleteProfile(self, name: str) -> bool:
+        if self.client is not None:
+            return _remove_state(self.client, name)
+
+        return False

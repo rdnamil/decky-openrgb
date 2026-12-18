@@ -1,18 +1,18 @@
 import {
   ButtonItem,
+  Menu,
+  MenuItem,
   PanelSection,
-  PanelSectionRow,
   Field,
   ToggleField,
   SliderField,
-  TextField,
   Dropdown,
+  ConfirmModal,
   gamepadSliderClasses,
-  staticClasses
+  showModal,
+  showContextMenu
 } from "@decky/ui";
 import {
-  addEventListener,
-  removeEventListener,
   callable,
   definePlugin,
   toaster,
@@ -20,45 +20,63 @@ import {
 } from "@decky/api"
 import { useState, useEffect } from "react";
 import { FaLightbulb } from "react-icons/fa";
+import { TextInputModal } from "./CustomModals";
 
 interface Device {
-  id: number,
-  name: string
-  color: Color
-  zones: Zone[]
-  leds: Led[]
-  keys: Keys
+  id: number;
+  name: string;
+  color: Color;
+  zones: Zone[];
+  leds: Led[];
+  keys: Keys;
 }
 
 interface Zone {
-  id: number
-  name: string
-  color: Color
-  leds: Led[]
+  id: number;
+  name: string;
+  color: Color;
+  leds: Led[];
 }
 
 interface Led {
-  id: number
-  name: string
-  color: Color
+  id: number;
+  name: string;
+  color: Color;
 }
 
 interface Color {
-  h: number,
-  s: number,
-  b: number
+  h: number;
+  s: number;
+  b: number;
 }
 
 interface Keys {
-  zone: number
-  led: number
+  zone: number;
+  led: number;
 }
 
 const getEnabled = callable<[], boolean>("getEnabled");
 const toggle = callable<[state: boolean], void>("toggle");
 const getDevices = callable<[], Device[]>("getDevices");
+const getProfiles = callable<[], string[]>("getProfiles");
 const saveProfile = callable<[name: string], boolean>("saveProfile");
 const loadProfile = callable<[name: string], boolean>("loadProfile");
+const deleteProfile = callable<[name: string], boolean>("deleteProfile");
+const showListMenu = (anchor: EventTarget | Window, title: string, items: string[], onSubmit: (item: string) => void) => {
+  showContextMenu(
+    <Menu label={title} cancelText="Cancel">
+      {items.length > 0
+        ? items.map((item) => (
+          <MenuItem
+            key={item}
+            onSelected={() => onSubmit(item)}>{item}</MenuItem>
+        ))
+        : <MenuItem disabled>No profiles found</MenuItem>
+      }
+    </Menu>,
+    anchor
+  );
+};
 
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100;
@@ -116,33 +134,33 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
     }
   };
 
-    const HUE_SLIDER_CSS = `
-.OpenRGB_HueSlider .${gamepadSliderClasses.SliderTrack} {
-  --left-track-color: #0000;
-  --colored-toggles-main-color: #0000;
-  background: linear-gradient(
-    90deg,
-    hsl(0, 100%, 50%),
-    hsl(60, 100%, 50%),
-    hsl(120, 100%, 50%),
-    hsl(180, 100%, 50%),
-    hsl(240, 100%, 50%),
-    hsl(300, 100%, 50%),
-    hsl(360, 100%, 50%)
-  );
-}
-`;
+  const HUE_SLIDER_CSS = `
+    .OpenRGB_HueSlider .${gamepadSliderClasses.SliderTrack} {
+      --left-track-color: #0000;
+      --colored-toggles-main-color: #0000;
+      background: linear-gradient(
+        90deg,
+        hsl(0, 100%, 50%),
+        hsl(60, 100%, 50%),
+        hsl(120, 100%, 50%),
+        hsl(180, 100%, 50%),
+        hsl(240, 100%, 50%),
+        hsl(300, 100%, 50%),
+        hsl(360, 100%, 50%)
+      );
+    }
+  `;
   const SATURATION_SLIDER_CSS = `
-.OpenRGB_SaturationSlider .${gamepadSliderClasses.SliderTrack} {
-  --left-track-color: #0000;
-  --colored-toggles-main-color: #0000;
-  background: linear-gradient(
-    90deg,
-    hsl(${color.h}, 0%, 50%),
-    hsl(${color.h}, 100%, 50%)
-  );
-}
-`;
+    .OpenRGB_SaturationSlider .${gamepadSliderClasses.SliderTrack} {
+      --left-track-color: #0000;
+      --colored-toggles-main-color: #0000;
+      background: linear-gradient(
+        90deg,
+        hsl(${color.h}, 0%, 50%),
+        hsl(${color.h}, 100%, 50%)
+      );
+    }
+  `;
 
   return (
     <PanelSection title={device.name}>
@@ -245,8 +263,6 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
 }
 
 function Content() {
-  const [refreshSignal, setRefreshSignal] = useState(0);
-
   const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
@@ -273,6 +289,7 @@ function Content() {
     }
   }
 
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const [devices, setDevices] = useState<Device[]>([]);
   const refreshDevices = async () => {
     try {
@@ -282,6 +299,41 @@ function Content() {
       console.error("Failed to get devices: ", error);
     }
   }
+
+  const listProfiles = async (e: MouseEvent | GamepadEvent, mode: "load" | "delete") => {
+    const anchor = e.currentTarget ?? window;
+
+    try {
+      const profiles = await getProfiles();
+      const handleProfileSelected = async (name: string) => {
+        try {
+          if (mode == "load") {
+            const success = await loadProfile(name);
+
+            if (success) {
+              await refreshDevices();
+              setRefreshSignal(prev => prev +1);
+            }
+          } else {
+            showModal(
+              <ConfirmModal
+                strTitle="Delete profile"
+                strDescription={`Delete ${name}?`}
+                strOKButton="Delete"
+                bDestructiveWarning
+                onOK={() => deleteProfile(name)} />
+            );
+          }
+        } catch (error) {
+          console.error(`Failed to ${mode} profile: `, error);
+        }
+      }
+
+      showListMenu(anchor, "Select profile", profiles, handleProfileSelected);
+    } catch (error) {
+      console.error("Failed to retreive profiles: ", error);
+    }
+  };
 
   useEffect(() => {
     void refreshDevices();
@@ -304,31 +356,31 @@ function Content() {
         <ButtonItem
           layout="below"
           bottomSeparator="none"
-          onClick={async () => { await saveProfile("test"); }} >
-          Save Profile
-        </ButtonItem>
+          onClick={() => {
+            showModal(
+              <TextInputModal
+                title="Save Profile"
+                onSubmit={async (name) => {
+                  try {
+                    const success = await saveProfile(name);
+
+                    if (success) {
+                      console.log(`Saved profile: ${name}`);
+                    }
+                  } catch (error) {
+                    console.error("Failed to save profile: ", error);
+                  }
+                }} />
+            );
+          }} >Save Profile</ButtonItem>
         <ButtonItem
           layout="below"
           bottomSeparator="none"
-          onClick={async () => {
-            try {
-              const success = await loadProfile("test");
-
-              if (success) {
-                await refreshDevices();
-                setRefreshSignal(prev => prev +1);
-              }
-            } catch (error) {
-              console.error("Failed to load profile: ", error);
-            }
-          }} >
-          Load Profile
-        </ButtonItem>
+          onClick={(e) => listProfiles(e, "load")} >Load Profile</ButtonItem>
         <ButtonItem
           layout="below"
-          bottomSeparator="none" >
-          Delete Profile
-        </ButtonItem>
+          bottomSeparator="none"
+          onClick={(e) => listProfiles(e, "delete")} >Delete Profile</ButtonItem>
       </PanelSection>
     </>
   );
