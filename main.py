@@ -21,7 +21,7 @@ _state = SettingsManager(
     settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"]
 )
 
-def _save_state(client: OpenRGBClient, enabled: bool) -> bool:
+def _save_state(client: OpenRGBClient, enabled: bool = True, profile: str = "state") -> bool:
     devices = []
 
     client.update()
@@ -44,13 +44,13 @@ def _save_state(client: OpenRGBClient, enabled: bool) -> bool:
             "leds": leds
         })
 
-    _state.setSetting("devices", devices)
+    _state.setSetting(profile, devices)
     _state.setSetting("enabled", enabled)
 
     return enabled
 
-def _load_state(client: OpenRGBClient) -> bool:
-    saved_devices = _state.getSetting("devices", [])
+def _load_state(client: OpenRGBClient, profile: str = "state") -> bool:
+    saved_devices = _state.getSetting(profile, [])
     enabled = _state.getSetting("enabled")
 
     for saved_device in saved_devices:
@@ -136,7 +136,7 @@ def _key(device: Device, keys: list) -> dict:
 def _clear(client: OpenRGBClient) -> None:
     client.clear()
 
-def _fade(client: OpenRGBClient, out: bool = False) -> None:
+def _fade(client: OpenRGBClient, out: bool = False, duration: int = 1) -> None:
     devices = []
 
     for device in client.ee_devices:
@@ -156,7 +156,6 @@ def _fade(client: OpenRGBClient, out: bool = False) -> None:
 
         devices.append({ "device": device, "leds": leds })
 
-    duration = 1
     num_steps = 100
 
     for step in range(num_steps +1):
@@ -176,7 +175,7 @@ class Plugin:
             device.set_custom_mode()
 
         self.enabled = _load_state(self.client)
-        _fade(self.client)
+        if self.enabled: _fade(self.client)
 
         decky.logger.info("Connected to OpenRGB SDK server")
 
@@ -200,8 +199,9 @@ class Plugin:
     # completely removed
     async def _unload(self):
         if self.client is not None:
-            _save_state(self.client, self.enabled)
-            _fade(self.client, True)
+            if self.enabled:
+                _save_state(self.client, True)
+                _fade(self.client, True)
         decky.logger.info("Goodnight World!")
         pass
 
