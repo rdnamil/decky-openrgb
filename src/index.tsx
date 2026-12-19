@@ -97,13 +97,6 @@ function hsvToHex(h: number, s: number, v: number) {
 
 function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal: number }) {
   const [keys, setKeys] = useState<Keys>(device.keys);
-  const zoneOptions = [{ "label": "Entire Device", "data": -1 }, ...device.zones.map(z => ({ "label": z.name, "data": z.id }))];
-  const ledOptions = [{ "label": keys.zone < 0? "Entire Device" : "Entire Zone", "data": -1 },
-    ...(keys.zone < 0
-      ? device.leds
-      : device.zones.find(z => keys.zone == z.id)?.leds ?? []
-    ).map(l => ({ "label": l.name, "data": l.id }))];
-
   const setDeviceKeys = callable<[device_id: number, zone: number, led: number], void>("setDeviceKeys");
   const updateDeviceKeys = async ({ zone, led }: { zone: number, led: number }) => {
     try {
@@ -112,6 +105,12 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
       console.error("Failed to update device keys: ", error);
     }
   };
+  const zoneOptions = [{ "label": "Entire Device", "data": -1 }, ...device.zones.map(z => ({ "label": z.name, "data": z.id }))];
+  const ledOptions = [{ "label": keys.zone < 0? "Entire Device" : "Entire Zone", "data": -1 },
+  ...(keys.zone < 0
+  ? device.leds
+  : device.zones.find(z => keys.zone == z.id)?.leds ?? []
+  ).map(l => ({ "label": l.name, "data": l.id }))];
 
   const getColor = (k: Keys) => {
     if (k.led >= 0) return device.leds.find(l => keys.led == l.id)?.color ?? device.color;
@@ -120,17 +119,9 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
 
     return device.color;
   }
-  const [color, setColor] = useState<Color>(() => getColor(device.keys));
-
-  useEffect(() => {
-    setKeys(device.keys);
-    setColor(getColor(device.keys));
-  }, [refreshSignal]);
-
   const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
   const setZoneColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setZoneColor");
   const setLedColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setLedColor");
-
   const updateColor = async (color: Color) => {
     try {
       if (keys.led >= 0) await setLedColor(device.id, keys.led, color.h, color.s, color.b);
@@ -140,6 +131,12 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
       console.error("Failed to update device color: ", error);
     }
   };
+  const [color, setColor] = useState<Color>(() => getColor(device.keys));
+
+  useEffect(() => {
+    setKeys(device.keys);
+    setColor(getColor(device.keys));
+  }, [refreshSignal]);
 
   const HUE_SLIDER_CSS = `
     .OpenRGB_HueSlider .${gamepadSliderClasses.SliderTrack} {
@@ -276,8 +273,9 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
 }
 
 function Content() {
-  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [enabled, setEnabled] = useState(cache.enabled);
   const [devices, setDevices] = useState<Device[]>(cache.devices);
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const refreshDevices = async () => {
     try {
       const result = await getDevices();
@@ -285,23 +283,7 @@ function Content() {
     } catch (error) {
       console.error("Failed to get devices: ", error);
     }
-  }
-
-  const [enabled, setEnabled] = useState(cache.enabled);
-
-  useEffect(() => {
-    const loadEnabled = async () => {
-      try {
-        const result = await getEnabled();
-        setEnabled(result);
-      } catch (error) {
-        console.error("Failed to get toggle state: ", error);
-      }
-    };
-
-    loadEnabled();
-  }, []);
-
+  };
   const onEnabledChanged = async (state: boolean) => {
     setEnabled(state);
 
@@ -313,8 +295,7 @@ function Content() {
       console.error("Failed to toggle OpenRGB: ", error);
       setEnabled(!state);
     }
-  }
-
+  };
   const saveAs = async (name: string) => {
     try {
       const success = await saveProfile(name);
@@ -382,6 +363,19 @@ function Content() {
       console.error("Failed to retreive profiles: ", error);
     }
   };
+
+  useEffect(() => {
+    const loadEnabled = async () => {
+      try {
+        const result = await getEnabled();
+        setEnabled(result);
+      } catch (error) {
+        console.error("Failed to get toggle state: ", error);
+      }
+    };
+
+    loadEnabled();
+  }, []);
 
   useEffect(() => {
     void refreshDevices().then(() => setRefreshSignal(prev => prev +1));
