@@ -63,17 +63,19 @@ const getProfiles = callable<[], string[]>("getProfiles");
 const saveProfile = callable<[name: string], boolean>("saveProfile");
 const loadProfile = callable<[name: string], boolean>("loadProfile");
 const deleteProfile = callable<[name: string], boolean>("deleteProfile");
-const showListMenu = (anchor: EventTarget | Window, title: string, items: string[], onSubmit: (item: string) => void) => {
+const showListMenu = (
+  anchor: EventTarget | Window,
+  title: string, items: string[],
+  onSubmit: (item: string) => void,
+  extra?: { label: string; onSelected: () => void }
+) => {
   showContextMenu(
     <Menu label={title} cancelText="Cancel">
-      {items.length > 0
-        ? items.map((item) => (
-          <MenuItem
-            key={item}
-            onSelected={() => onSubmit(item)}>{item}</MenuItem>
-        ))
-        : <MenuItem disabled>No profiles found</MenuItem>
-      }
+      {extra && <MenuItem onSelected={extra.onSelected}>{extra.label}</MenuItem>}
+      {items.map((item) => (
+        <MenuItem key={item} onSelected={() => onSubmit(item)}>{item}</MenuItem>
+      ))}
+      {!extra && items.length == 0 && <MenuItem disabled>No profiles found</MenuItem>}
     </Menu>,
     anchor
   );
@@ -310,14 +312,26 @@ function Content() {
     }
   }
 
-  const listProfiles = async (e: MouseEvent | GamepadEvent, mode: "load" | "delete") => {
+  const saveAs = async (name: string) => {
+    try {
+      const success = await saveProfile(name);
+
+      if (success) notify(`Deleted profile "${name}"`);
+    } catch (error) {
+      console.error("Failed to save profile: ", error);
+      notify(`Couldn't save profile "${name}"`);
+    }
+  };
+  const listProfiles = async (e: MouseEvent | GamepadEvent, mode: "save" | "load" | "delete") => {
     const anchor = e.currentTarget ?? window;
 
     try {
       const profiles = await getProfiles();
       const handleProfileSelected = async (name: string) => {
         try {
-          if (mode == "load") {
+          if (mode == "save") {
+            await saveAs(name);
+          } else if (mode == "load") {
             const success = await loadProfile(name);
 
             if (success) {
@@ -350,7 +364,17 @@ function Content() {
         }
       }
 
-      showListMenu(anchor, "Select profile", profiles, handleProfileSelected);
+      showListMenu(
+        anchor,
+        "Select profile",
+        profiles,
+        handleProfileSelected,
+        mode == "save"
+        ? { label: "New profile...", onSelected: () => showModal(
+          <TextInputModal title="Save Profile As" onSubmit={saveAs} />
+        )}
+        : undefined
+      );
     } catch (error) {
       console.error("Failed to retreive profiles: ", error);
     }
@@ -380,25 +404,7 @@ function Content() {
           <ButtonItem
             layout="below"
             bottomSeparator="none"
-            onClick={() => {
-              showModal(
-                <TextInputModal
-                  title="Save Profile"
-                  onSubmit={async (name) => {
-                    try {
-                      const success = await saveProfile(name);
-
-                      if (success) {
-                        console.log(`Saved profile: ${name}`);
-                        notify(`Saved profile "${name}"`);
-                      }
-                    } catch (error) {
-                      console.error("Failed to save profile: ", error);
-                      notify(`Couldn't save profile "${name}"`);
-                    }
-                  }} />
-              );
-            }} >Save Profile</ButtonItem>
+            onClick={(e) => listProfiles(e, "save")} >Save Profile</ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem
