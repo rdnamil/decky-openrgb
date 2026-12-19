@@ -83,6 +83,7 @@ const showListMenu = (
 const notify = (body: string, critical = false, timeout = 300) => {
   setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
 }
+const cache: { enabled: boolean; devices: Device[] } = { enabled: false, devices: [] };
 
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100;
@@ -95,7 +96,6 @@ function hsvToHex(h: number, s: number, v: number) {
 }
 
 function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal: number }) {
-
   const [keys, setKeys] = useState<Keys>(device.keys);
   const zoneOptions = [{ "label": "Entire Device", "data": -1 }, ...device.zones.map(z => ({ "label": z.name, "data": z.id }))];
   const ledOptions = [{ "label": keys.zone < 0? "Entire Device" : "Entire Zone", "data": -1 },
@@ -113,17 +113,18 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
     }
   };
 
-  const getColor = () => {
-    if (keys.led >= 0) return device.leds.find(l => keys.led == l.id)?.color ?? device.color;
+  const getColor = (k: Keys) => {
+    if (k.led >= 0) return device.leds.find(l => keys.led == l.id)?.color ?? device.color;
 
-    if (keys.zone >= 0) return device.zones.find(z => keys.zone == z.id)?.color ?? device.color;
+    if (k.zone >= 0) return device.zones.find(z => keys.zone == z.id)?.color ?? device.color;
 
     return device.color;
   }
-  const [color, setColor] = useState<Color>(getColor);
+  const [color, setColor] = useState<Color>(() => getColor(device.keys));
 
   useEffect(() => {
-    setColor(getColor());
+    setKeys(device.keys);
+    setColor(getColor(device.keys));
   }, [refreshSignal]);
 
   const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
@@ -276,7 +277,7 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
 
 function Content() {
   const [refreshSignal, setRefreshSignal] = useState(0);
-  const [devices, setDevices] = useState<Device[]>([]);
+  const [devices, setDevices] = useState<Device[]>(cache.devices);
   const refreshDevices = async () => {
     try {
       const result = await getDevices();
@@ -286,7 +287,7 @@ function Content() {
     }
   }
 
-  const [enabled, setEnabled] = useState(false);
+  const [enabled, setEnabled] = useState(cache.enabled);
 
   useEffect(() => {
     const loadEnabled = async () => {
@@ -383,8 +384,11 @@ function Content() {
   };
 
   useEffect(() => {
-    void refreshDevices();
+    void refreshDevices().then(() => setRefreshSignal(prev => prev +1));
   }, []);
+
+  useEffect(() => { cache.enabled = enabled; }, [enabled]);
+  useEffect(() => { cache.devices = devices; }, [devices]);
 
   return (
     <>
