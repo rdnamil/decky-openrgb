@@ -241,10 +241,9 @@ class Plugin:
     # Function called first during the unload process, utilize this to handle your plugin being stopped, but not
     # completely removed
     async def _unload(self):
-        if self.client is not None:
-            if self.enabled:
-                _save_state(self.client, True)
-                _fade(self.client, True)
+        if self.client is not None and self.enabled:
+            _save_state(self.client, True)
+            _fade(self.client, True)
         decky.logger.info("Goodnight World!")
         pass
 
