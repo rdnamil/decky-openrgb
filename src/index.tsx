@@ -401,7 +401,7 @@ function Content() {
         <DevicePanel key={device.id} device={device} refreshSignal={refreshSignal} />
       ))}
 
-      <PanelSection title="Profiles">
+      {enabled && <PanelSection title="Profiles">
         <PanelSectionRow>
           <ButtonItem
             layout="below"
@@ -420,7 +420,7 @@ function Content() {
             bottomSeparator="none"
             onClick={(e) => listProfiles(e, "delete")} >Delete Profile</ButtonItem>
         </PanelSectionRow>
-      </PanelSection>
+      </PanelSection>}
     </>
   );
 };
