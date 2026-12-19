@@ -275,6 +275,17 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
 }
 
 function Content() {
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const refreshDevices = async () => {
+    try {
+      const result = await getDevices();
+      setDevices(result);
+    } catch (error) {
+      console.error("Failed to get devices: ", error);
+    }
+  }
+
   const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
@@ -295,20 +306,11 @@ function Content() {
 
     try {
       await toggle(state);
+      await refreshDevices();
+      setRefreshSignal(prev => prev +1);
     } catch (error) {
       console.error("Failed to toggle OpenRGB: ", error);
       setEnabled(!state);
-    }
-  }
-
-  const [refreshSignal, setRefreshSignal] = useState(0);
-  const [devices, setDevices] = useState<Device[]>([]);
-  const refreshDevices = async () => {
-    try {
-      const result = await getDevices();
-      setDevices(result);
-    } catch (error) {
-      console.error("Failed to get devices: ", error);
     }
   }
 
