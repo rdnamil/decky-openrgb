@@ -318,7 +318,7 @@ function Content() {
     try {
       const success = await saveProfile(name);
 
-      if (success) notify(`Deleted profile "${name}"`);
+      if (success) notify(`Saved profile "${name}"`);
     } catch (error) {
       console.error("Failed to save profile: ", error);
       notify(`Couldn't save profile "${name}"`);
