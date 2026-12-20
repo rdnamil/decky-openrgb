@@ -92,7 +92,7 @@ def _load_state(client: OpenRGBClient, profile: str = "saved_state") -> bool:
             for led, current_color in zip(device.leds, device.colors)
         ]
 
-        device.set_colors(colors)
+        device.set_colors(colors, fast=True)
 
     return enabled or False
 
