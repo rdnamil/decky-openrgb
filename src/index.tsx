@@ -432,6 +432,30 @@ export default definePlugin(() => {
     call<[boolean], void>("fade", false).catch(console.error);
   });
 
+  let lastActive = false;
+  let lastProgress = -1;
+
+  const download = SteamClient.Downloads.RegisterForDownloadOverview((overview: any) => {
+    if (overview.update_state === "Downloading") downloadedApps.add(overview.update_appid);
+
+    const active = overview.update_state == "Downloading" &&
+      !overview.paused &&
+      !overview.update_is_upload;
+
+    const raw = active? (overview.overall_percent_complete ?? 0) /100 : 0;
+    const progress = Math.min(Math.max(raw, 0), 1);
+
+    if (active == lastActive && progress == lastProgress) return;
+    lastActive = active;
+    lastProgress = progress;
+
+    call<[boolean, number], void>("progressBar", active, progress).catch(console.error);
+  });
+
+  const notification = SteamClient.Notifications.RegisterForNotifications((...args: any[]) => {
+    call<[], void>("celebrate").catch(console.error);
+  });
+
   return {
     name: "OpenRGB",
     titleView: <>OpenRGB</>,
@@ -441,6 +465,8 @@ export default definePlugin(() => {
       console.log("Unloading")
       suspend?.unregister();
       resume?.unregister();
+      download?.unregister();
+      notification?.unregister();
       // serverApi.routerHook.removeRoute("/decky-plugin-test");
     },
   };

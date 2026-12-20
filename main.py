@@ -1,3 +1,4 @@
+from functools import partial
 import os
 from typing import Any, Callable
 
@@ -18,6 +19,7 @@ SERVER_PORT=6742
 CLIENT_NAME="Decky-OpenRGB"
 RECONNECT_DELAY=5
 BLACK = { "h": 0, "s": 0, "b": 0 }
+STEAM_BLUE = { "h": 215, "s": 100, "b": 100 }
 
 def _get_states(client: OpenRGBClient) -> list[str]:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
@@ -272,6 +274,105 @@ def _fade(client: OpenRGBClient, out: bool = False, duration: int = 1) -> None:
 
         time.sleep(duration /num_steps)
 
+def _lerp(a: RGBColor, b: RGBColor, t: float) -> RGBColor:
+    return RGBColor(
+        round(a.red +(b.red -a.red) *t),
+        round(a.green +(b.green -a.green) *t),
+        round(a.blue +(b.blue -a.blue) *t)
+    )
+
+def _progress_bar(client: OpenRGBClient, progress: float) -> None:
+    progress = max(0.0, min(1.0, progress))
+    saved_devices = { device["name"]: device for device in _get_state()["devices"] }
+
+    for device in client.ee_devices:
+        saved_device = saved_devices.get(device.name)
+        saved_leds = { led["name"]: led["color"] for led in saved_device["leds"] } if saved_device else {}
+
+        base = [
+            _RGBColor(saved_leds[led.name]) if led.name in saved_leds else current
+            for led, current in zip(device.leds, device.colors)
+        ]
+
+        if not base:
+            continue
+
+        peak = max(_rgb_to_hsv(color)["b"] for color in base)
+        target = RGBColor.fromHSV(STEAM_BLUE["h"], STEAM_BLUE["s"], peak)
+
+        filled = progress *len(base)
+        full = int(filled)
+        partial = filled -full
+
+        colors = []
+
+        for i, color in enumerate(base):
+            if i < full:
+                colors.append(target)
+            elif i == full:
+                colors.append(_lerp(color, target, partial))
+            else:
+                colors.append(color)
+
+        device.set_colors(colors, fast=True)
+
+def _celebrate(client: OpenRGBClient, start_progress: float) -> None:
+    start_progress = max(0.0, min(1.0, start_progress))
+    saved_devices = { device["name"]: device for device in _get_state()["devices"] }
+    plans = []
+
+    for device in client.ee_devices:
+        saved_device = saved_devices.get(device.name)
+        saved_leds = { led["name"]: led["color"] for led in saved_device["leds"] } if saved_device else {}
+
+        base = [
+            _RGBColor(saved_leds[led.name]) if led.name in saved_leds else current
+            for led, current in zip(device.leds, device.colors)
+        ]
+
+        if not base:
+            continue
+
+        peak = max(_rgb_to_hsv(color)["b"] for color in base)
+        if peak <= 0:
+            peak = 100
+
+        target = RGBColor.fromHSV(STEAM_BLUE["h"], STEAM_BLUE["s"], peak)
+        white = RGBColor.fromHSV(0, 0, peak)
+
+        filled = start_progress *len(base)
+        full = int(filled)
+        partial = filled -full
+
+        begin = [
+            target if i < full
+            else _lerp(color, target, partial) if i == full
+            else color
+            for i, color in enumerate(base)
+        ]
+
+        plans.append((device, base, begin, white))
+
+    time_to_fade_to_white = 0.6
+    time_to_fade_to_base = 1.4
+    steps = 40
+
+    for step in range(1, steps +1):
+        t = step /steps
+
+        for device, base, begin, white in plans:
+            device.set_colors([_lerp(color, white, t) for color in begin], fast=True)
+
+        time.sleep(time_to_fade_to_white /steps)
+
+    for step in range(1, steps +1):
+        t = step /steps
+
+        for device, base, begin, white in plans:
+            device.set_colors([_lerp(white, color, t) for color in base], fast=True)
+
+        time.sleep(time_to_fade_to_base /steps)
+
 class Plugin:
     def _create_client(self) -> tuple[OpenRGBClient, bool]:
         client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
@@ -347,6 +448,8 @@ class Plugin:
         self.client = None
         self.enabled = False
         self.dimmed = False
+        self.celebrating = False
+        self.progress = 0.0
         self.keys = []
         self._reconnect_task = None
         self._start_reconnect()
@@ -502,3 +605,22 @@ class Plugin:
 
             if not out:
                 self.dimmed = False
+
+    async def progressBar(self, active: bool, progress: float) -> None:
+        client = self.client
+        if client is not None and self.enabled and not self.dimmed and not self.celebrating:
+            progress = progress if active else 0
+            await self._try("progress", lambda: _progress_bar(client, progress), default = None)
+            self.progress = progress
+
+    async def celebrate(self) -> None:
+        client = self.client
+        if client is not None and self.enabled and not self.dimmed and not self.celebrating:
+            self.celebrating = True
+            start = self.progress
+
+            try:
+                await self._try("celebrating", lambda: _celebrate(client, start), default=None)
+            finally:
+                self.celebrating = False
+                self.progress = 0.0
