@@ -436,8 +436,6 @@ export default definePlugin(() => {
   let lastProgress = -1;
 
   const download = SteamClient.Downloads.RegisterForDownloadOverview((overview: any) => {
-    if (overview.update_state === "Downloading") downloadedApps.add(overview.update_appid);
-
     const active = overview.update_state == "Downloading" &&
       !overview.paused &&
       !overview.update_is_upload;
