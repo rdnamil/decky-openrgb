@@ -345,6 +345,8 @@ class Plugin:
     async def getDevices(self) -> list:
         client = self.client
         if client is not None:
+            await self._try("update", client.update, default = None)
+
             self.keys = [_key(device, self.keys) for device in client.ee_devices]
 
             return [_device(device, key) for device, key in zip(client.ee_devices, self.keys)]
@@ -433,3 +435,8 @@ class Plugin:
             return await self._try("delete profile", lambda: _remove_state(client, name))
 
         return False
+
+    async def fade(self, out: bool = False) -> None:
+        client = self.client
+        if client is not None:
+            return await self._try(f"fade {'out' if out else 'in'}", lambda: _fade(client, out))

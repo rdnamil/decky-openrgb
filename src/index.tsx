@@ -19,7 +19,7 @@ import {
   toaster,
   // routerHook
 } from "@decky/api"
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { FaLightbulb } from "react-icons/fa";
 import { TextInputModal } from "./CustomModals";
 
@@ -84,6 +84,25 @@ const notify = (body: string, critical = false, timeout = 300) => {
   setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
 }
 const cache: { enabled: boolean; devices: Device[] } = { enabled: false, devices: [] };
+const setDeviceKeys = callable<[device_id: number, zone: number, led: number], void>("setDeviceKeys");
+const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
+const setZoneColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setZoneColor");
+const setLedColor = callable<[device_id: number, led_id: number, h: number, s: number, b:number], void>("setLedColor");
+const getColor = (device: Device): Color => {
+  const { zone, led } = device.keys;
+  if (led >= 0) return device.leds.find(l => l.id == led)?.color ?? device.color;
+  if (zone >= 0) return device.zones.find(z => z.id == zone)?.color ?? device.color;
+  return device.color;
+};
+const withColor = (device: Device, color: Color): Device => {
+  const { zone, led } = device.keys;
+  if (led >= 0) {
+    const patch = (l: Led) => (l.id == led? { ...l, color } : l);
+    return { ...device, leds: device.leds.map(patch), zones: device.zones.map(z => ({ ...z, leds: z.leds.map(patch) })) };
+  } else if (zone >= 0) {
+    return { ...device, zones: device.zones.map(z => (z.id == zone? { ...z, color } : z)) };
+  } else return { ...device, color };
+};
 
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100;
@@ -95,16 +114,10 @@ function hsvToHex(h: number, s: number, v: number) {
   return `#${hex(f(5))}${hex(f(3))}${hex(f(1))}`;
 }
 
-function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal: number }) {
-  const [keys, setKeys] = useState<Keys>(device.keys);
-  const setDeviceKeys = callable<[device_id: number, zone: number, led: number], void>("setDeviceKeys");
-  const updateDeviceKeys = async ({ zone, led }: { zone: number, led: number }) => {
-    try {
-      await setDeviceKeys(device.id, zone, led);
-    } catch (error) {
-      console.error("Failed to update device keys: ", error);
-    }
-  };
+function DevicePanel({ device, onChange }: { device: Device, onChange: (fn: (d: Device) => Device) => void; }) {
+  const { keys } = device;
+  const color = getColor(device);
+
   const zoneOptions = [{ "label": "Entire Device", "data": -1 }, ...device.zones.map(z => ({ "label": z.name, "data": z.id }))];
   const ledOptions = [{ "label": keys.zone < 0? "Entire Device" : "Entire Zone", "data": -1 },
   ...(keys.zone < 0
@@ -112,17 +125,17 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
   : device.zones.find(z => keys.zone == z.id)?.leds ?? []
   ).map(l => ({ "label": l.name, "data": l.id }))];
 
-  const getColor = (k: Keys) => {
-    if (k.led >= 0) return device.leds.find(l => keys.led == l.id)?.color ?? device.color;
+  const updateKeys = async (next: Keys) => {
+    onChange(d => ({ ...d, keys: next }));
+    try {
+      await setDeviceKeys(device.id, next.zone, next.led);
+    } catch (error) {
+      console.error("Failed to update device keys: ", error);
+    }
+  };
 
-    if (k.zone >= 0) return device.zones.find(z => keys.zone == z.id)?.color ?? device.color;
-
-    return device.color;
-  }
-  const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
-  const setZoneColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setZoneColor");
-  const setLedColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setLedColor");
   const updateColor = async (color: Color) => {
+    onChange(device => withColor(device, color));
     try {
       if (keys.led >= 0) await setLedColor(device.id, keys.led, color.h, color.s, color.b);
       else if (keys.zone >= 0) await setZoneColor(device.id, keys.zone, color.h, color.s, color.b);
@@ -131,12 +144,6 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
       console.error("Failed to update device color: ", error);
     }
   };
-  const [color, setColor] = useState<Color>(() => getColor(device.keys));
-
-  useEffect(() => {
-    setKeys(device.keys);
-    setColor(getColor(device.keys));
-  }, [refreshSignal]);
 
   const HUE_SLIDER_CSS = `
     .OpenRGB_HueSlider .${gamepadSliderClasses.SliderTrack} {
@@ -179,21 +186,13 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
           <Dropdown
           rgOptions={zoneOptions}
           selectedOption={keys.zone}
-          onChange={(o) => {
-            const next = { ...keys, zone: o.data, led: -1 };
-            setKeys(next);
-            updateDeviceKeys(next);
-          }} />
+          onChange={(o) => updateKeys({ zone: o.data, led: -1 })} />
 
           <div style={{ fontSize: "12px", fontWeight: 600 }}>LED</div>
           <Dropdown
           rgOptions={ledOptions}
           selectedOption={keys.led}
-          onChange={(o) => {
-            const next = { ...keys, led: o.data };
-            setKeys(next);
-            updateDeviceKeys(next);
-          }} />
+          onChange={(o) => updateKeys({ ...keys, led: o.data })} />
         </div>
       </PanelSectionRow>
       <PanelSectionRow>
@@ -222,11 +221,7 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
             min={0}
             max={360}
             step={1}
-            onChange={(value) => {
-              const next = { ...color, h: value };
-              setColor(next);
-              updateColor(next);
-            }}
+            onChange={(h) => updateColor({ ...color, h })}
             showValue
             valueSuffix="°"
             bottomSeparator="none" />
@@ -241,11 +236,7 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
             min={0}
             max={100}
             step={1}
-            onChange={(value) => {
-              const next = { ...color, s: value };
-              setColor(next);
-              updateColor(next);
-            }}
+            onChange={(s) => updateColor({ ...color, s })}
             showValue
             valueSuffix="%"
             bottomSeparator="none" />
@@ -259,11 +250,7 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
             min={0}
             max={100}
             step={1}
-            onChange={(value) => {
-              const next = { ...color, b: value };
-              setColor(next);
-              updateColor(next);
-            }}
+            onChange={(b) => updateColor({ ...color, b })}
             showValue
             valueSuffix="%" />
         </div>
@@ -275,22 +262,23 @@ function DevicePanel({ device, refreshSignal }: { device: Device, refreshSignal:
 function Content() {
   const [enabled, setEnabled] = useState(cache.enabled);
   const [devices, setDevices] = useState<Device[]>(cache.devices);
-  const [refreshSignal, setRefreshSignal] = useState(0);
+  const refreshId = useRef(0);
   const refreshDevices = async () => {
+    const id = ++refreshId.current;
     try {
       const result = await getDevices();
-      setDevices(result);
+      if (id == refreshId.current) setDevices(result);
     } catch (error) {
       console.error("Failed to get devices: ", error);
     }
   };
+  const updateDevice = (id: number, fn: (d: Device) => Device) => setDevices(prev => prev.map(d => (d.id == id? fn(d) : d)));
   const onEnabledChanged = async (state: boolean) => {
     setEnabled(state);
 
     try {
       await toggle(state);
       await refreshDevices();
-      setRefreshSignal(prev => prev +1);
     } catch (error) {
       console.error("Failed to toggle OpenRGB: ", error);
       setEnabled(!state);
@@ -321,7 +309,6 @@ function Content() {
             if (success) {
               notify(`Loaded profile "${name}"`);
               await refreshDevices();
-              setRefreshSignal(prev => prev +1);
             }
           } else {
             showModal(
@@ -378,7 +365,7 @@ function Content() {
   }, []);
 
   useEffect(() => {
-    void refreshDevices().then(() => setRefreshSignal(prev => prev +1));
+    void refreshDevices();
   }, []);
 
   useEffect(() => { cache.enabled = enabled; }, [enabled]);
@@ -396,7 +383,7 @@ function Content() {
       </PanelSection>
 
       {enabled && devices.map(device => (
-        <DevicePanel key={device.id} device={device} refreshSignal={refreshSignal} />
+        <DevicePanel key={device.id} device={device} onChange={(fn) => updateDevice(device.id, fn)} />
       ))}
 
       {enabled && <PanelSection title="Profiles">
