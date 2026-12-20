@@ -17,6 +17,7 @@ SERVER_HOST="127.0.0.1"
 SERVER_PORT=6742
 CLIENT_NAME="Decky-OpenRGB"
 RECONNECT_DELAY=5
+BLACK = { "h": 0, "s": 0, "b": 0 }
 
 def _get_states(client: OpenRGBClient) -> list[str]:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
@@ -62,12 +63,31 @@ def _save_state(client: OpenRGBClient, enabled: bool = True, profile: str = "sav
 
     return enabled
 
+def _merge_into_saved_state(applied_devices: list[dict]) -> None:
+    settings = SettingsManager(name = "saved_state", settings_directory=os.environ["DECKY_PLUGIN_SETTINGS_DIR"])
+    saved_devices = settings.getSetting("devices", [])
+
+    for applied_device in applied_devices:
+        entry = next((saved_device for saved_device in saved_devices if saved_device["name"] == applied_device["name"]), None)
+
+        if entry is None:
+            saved_devices.append({ "name": applied_device["name"], "leds": applied_device["leds"] })
+            continue
+
+        leds = { led["name"]: led for led in entry["leds"] }
+        for led in applied_device["leds"]:
+            leds[led["name"]] = led
+        entry["leds"] = list(leds.values())
+
+    settings.setSetting("devices", saved_devices)
+
 def _load_state(client: OpenRGBClient, profile: str = "saved_state") -> bool:
     sub_dir = "profiles" if profile != "saved_state" else ""
     settings_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], sub_dir)
     settings = SettingsManager(name = profile, settings_directory=settings_dir)
     saved_devices = settings.getSetting("devices", [])
     enabled = settings.getSetting("enabled")
+    applied = []
 
     for saved_device in saved_devices:
         device = next((device for device in client.devices if device.name == saved_device["name"]), None)
@@ -93,6 +113,10 @@ def _load_state(client: OpenRGBClient, profile: str = "saved_state") -> bool:
         ]
 
         device.set_colors(colors, fast=True)
+        applied.append(saved_device)
+
+    if profile != "saved_state" and applied:
+        _merge_into_saved_state(applied)
 
     return enabled or False
 
@@ -115,6 +139,15 @@ def _remove_state(client: OpenRGBClient, profile: str) -> bool:
     except OSError as error:
         decky.logger.error(f"Failed to delete profile '{profile}': {error}")
         return False
+
+def _get_state(profile: str = "saved_state") -> dict:
+    sub_dir = "profiles" if profile != "saved_state" else ""
+    settings_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], sub_dir)
+    settings = SettingsManager(name = profile, settings_directory=settings_dir)
+    saved_devices = settings.getSetting("devices", [])
+    enabled = settings.getSetting("enabled")
+
+    return { "devices": saved_devices, "enabled": enabled }
 
 def _toggle_enabled(client: OpenRGBClient, enabled: bool) -> bool:
     if enabled:
@@ -153,30 +186,43 @@ def _getLedFromId(client: OpenRGBClient, device_id: int, led_id: int) -> LED | N
         return None
     return next((led for led in device.leds if led.id == led_id), None)
 
-def _device(device: Device, keys: dict) -> dict:
-    return {
-        "id": device.id,
-        "name": device.name,
-        "color": _rgb_to_hsv(device.colors[0]),
-        "zones": list(map(_zone, device.zones)),
-        "leds": list(map(_led, device.leds)),
-        "keys": keys
-    }
+def _led_color(led: LED, saved_leds: dict) -> dict:
+    saved = saved_leds.get(led.name)
+    return _rgb_to_hsv(_RGBColor(saved) if saved else led.colors[0])
 
-def _zone(zone: Zone) -> dict:
-    return {
-        "id": zone.id,
-        "name": zone.name,
-        "color": _rgb_to_hsv(zone.colors[0]),
-        "leds": list(map(_led, zone.leds))
-    }
-
-def _led(led: LED) -> dict:
+def _led(led: LED, saved_leds: dict) -> dict:
     return {
         "id": led.id,
         "name": led.name,
-        "color": _rgb_to_hsv(led.colors[0])
+        "color": _led_color(led, saved_leds)
     }
+
+def _get_devices(client: OpenRGBClient, keys: list) -> list:
+    saved_devices = { device["name"]: device for device in _get_state()["devices"] }
+    devices = []
+
+    for device, key in zip(client.ee_devices, keys):
+        saved = saved_devices.get(device.name)
+        saved_leds = { led["name"]: led["color"] for led in saved["leds"] } if saved else {}
+
+        leds = [_led(led, saved_leds) for led in device.leds]
+        zones = [{
+            "id": zone.id,
+            "name": zone.name,
+            "color": _led_color(zone.leds[0], saved_leds) if zone.leds else leds[0]["color"],
+            "leds": [_led(led, saved_leds) for led in zone.leds]
+        } for zone in device.zones]
+
+        devices.append({
+            "id": device.id,
+            "name": device.name,
+            "color": leds[0]["color"] if leds else BLACK,
+            "zones": zones,
+            "leds": leds,
+            "keys": key
+        })
+
+    return devices
 
 def _key(device: Device, keys: list) -> dict:
     key = next((key for key in keys if key["id"] == device.id), None)
@@ -189,18 +235,25 @@ def _clear(client: OpenRGBClient) -> None:
     client.clear()
 
 def _fade(client: OpenRGBClient, out: bool = False, duration: int = 1) -> None:
+    if out:
+        _save_state(client, True)
+
+    saved_devices = { device["name"]: device for device in _get_state()["devices"] }
     devices = []
 
     for device in client.ee_devices:
-        if out:
-            device.set_colors([RGBColor(0, 0, 0) for _ in device.leds], fast = True)
+        saved = saved_devices.get(device.name)
+        saved_leds = { led["name"]: led["color"] for led in saved["leds"] } if saved else {}
 
         leds = []
 
-        for led in device.leds:
-            color = _rgb_to_hsv(led.colors[0])
+        for led, current in zip(device.leds, device.colors):
+            if led.name in saved_leds:
+                color = _rgb_to_hsv(_RGBColor(saved_leds[led.name]))
+            else:
+                color = _rgb_to_hsv(current)
+
             leds.append({
-                "led": led,
                 "h": color["h"],
                 "s": color["s"],
                 "max": color["b"]
@@ -293,6 +346,7 @@ class Plugin:
     async def _main(self):
         self.client = None
         self.enabled = False
+        self.dimmed = False
         self.keys = []
         self._reconnect_task = None
         self._start_reconnect()
@@ -308,7 +362,6 @@ class Plugin:
         if client is not None:
             if self.enabled:
                 def _shutdown():
-                    _save_state(client, True)
                     _fade(client, True)
 
                 await self._try("unload", _shutdown)
@@ -342,14 +395,17 @@ class Plugin:
                 default = self.enabled
             )
 
+    async def saveState(self) -> None:
+        client = self.client
+        if client is not None and self.enabled and not self.dimmed:
+            await self._try("save state", lambda: _save_state(client, True), default = None)
+
     async def getDevices(self) -> list:
         client = self.client
         if client is not None:
-            await self._try("update", client.update, default = None)
-
             self.keys = [_key(device, self.keys) for device in client.ee_devices]
 
-            return [_device(device, key) for device, key in zip(client.ee_devices, self.keys)]
+            return await self._try("get devices", lambda: _get_devices(client, self.keys), default = [])
 
         return []
 
@@ -438,5 +494,11 @@ class Plugin:
 
     async def fade(self, out: bool = False) -> None:
         client = self.client
-        if client is not None:
-            return await self._try(f"fade {'out' if out else 'in'}", lambda: _fade(client, out))
+        if client is not None and self.enabled:
+            if out:
+                self.dimmed = True
+
+            await self._try(f"fade {'out' if out else 'in'}", lambda: _fade(client, out))
+
+            if not out:
+                self.dimmed = False
