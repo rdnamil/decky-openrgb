@@ -1,4 +1,5 @@
 import os
+from typing import Any, Callable
 
 # The decky plugin module is located at decky-loader/plugin
 # For easy intellisense checkout the decky-loader code repo
@@ -10,11 +11,12 @@ import time
 from settings import SettingsManager
 from openrgb import OpenRGBClient
 from openrgb.orgb import LED, Device, Zone
-from openrgb.utils import RGBColor
+from openrgb.utils import RGBColor, OpenRGBDisconnected
 
 SERVER_HOST="127.0.0.1"
 SERVER_PORT=6742
 CLIENT_NAME="Decky-OpenRGB"
+RECONNECT_DELAY=5
 
 def _get_states(client: OpenRGBClient) -> list[str]:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
@@ -111,7 +113,7 @@ def _remove_state(client: OpenRGBClient, profile: str) -> bool:
         return True
 
     except OSError as error:
-        decky.logger.error(f"Failed to delete profile '{profile}: {error}'")
+        decky.logger.error(f"Failed to delete profile '{profile}': {error}")
         return False
 
 def _toggle_enabled(client: OpenRGBClient, enabled: bool) -> bool:
@@ -136,14 +138,20 @@ def _rgb_to_hsv(color: RGBColor) -> dict:
     # return h *360, s *100, v *100
     return { "h": h* 360, "s": s *100, "b": b*100 }
 
-def _getDeviceFromId(client: OpenRGBClient, device_id: int) -> Device:
-    return next(device for device in client.devices if device.id == device_id)
+def _getDeviceFromId(client: OpenRGBClient, device_id: int) -> Device | None:
+    return next((device for device in client.devices if device.id == device_id), None)
 
-def _getZoneFromId(client: OpenRGBClient, device_id: int, zone_id: int) -> Zone:
-    return next(zone for zone in _getDeviceFromId(client, device_id).zones if zone.id == zone_id)
+def _getZoneFromId(client: OpenRGBClient, device_id: int, zone_id: int) -> Zone | None:
+    device = _getDeviceFromId(client, device_id)
+    if device is None:
+        return None
+    return next((zone for zone in device.zones if zone.id == zone_id), None)
 
-def _getLedFromId(client: OpenRGBClient, device_id: int, led_id: int) -> LED:
-    return next(led for led in _getDeviceFromId(client, device_id).leds if led.id == led_id)
+def _getLedFromId(client: OpenRGBClient, device_id: int, led_id: int) -> LED | None:
+    device = _getDeviceFromId(client, device_id)
+    if device is None:
+        return None
+    return next((led for led in device.leds if led.id == led_id), None)
 
 def _device(device: Device, keys: dict) -> dict:
     return {
@@ -212,62 +220,134 @@ def _fade(client: OpenRGBClient, out: bool = False, duration: int = 1) -> None:
         time.sleep(duration /num_steps)
 
 class Plugin:
-    def _connect(self):
-        self.client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
-        for device in self.client.ee_devices:
-            device.set_custom_mode()
+    def _create_client(self) -> tuple[OpenRGBClient, bool]:
+        client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
 
-        self.enabled = _load_state(self.client)
-        if self.enabled: _fade(self.client)
+        try:
+            for device in client.ee_devices:
+                device.set_custom_mode()
 
-        decky.logger.info("Connected to OpenRGB SDK server")
+            enabled = _load_state(client)
+            if enabled:
+                _fade(client)
+        except Exception:
+            try:
+                client.disconnect()
+            except Exception:
+                pass
+            raise
 
-    async def __connection_loop(self):
+        return client, enabled
+
+    async def _connection_loop(self):
         while self.client is None:
             try:
-                self._connect()
+                client, enabled = await asyncio.to_thread(self._create_client)
+                self.client = client
+                self.enabled = enabled
+                decky.logger.info("Connected to OpenRGB SDK server")
+                return
             except Exception as e:
-                decky.logger.warning(f"OpenRGB server is unavailble: {e}. Retrying is 5 seconds...")
+                decky.logger.warning(
+                    f"OpenRGB server is unavailable: {e}. Retrying in {RECONNECT_DELAY} seconds..."
+                )
 
-            await asyncio.sleep(5)
+            await asyncio.sleep(RECONNECT_DELAY)
+
+    def _start_reconnect(self) -> None:
+        if self._reconnect_task is not None and not self._reconnect_task.done():
+            return
+
+        self._reconnect_task = asyncio.create_task(self._connection_loop())
+
+    def _handle_disconnect(self, dead_client: OpenRGBClient) -> None:
+        if self.client is not dead_client:
+            return
+
+        self.client = None
+
+        try:
+            dead_client.disconnect()
+        except Exception:
+            pass
+
+        self._start_reconnect()
+
+    async def _try(self, operation: str, fn: Callable[[], Any], default: Any = False) -> Any:
+        client = self.client
+
+        if client is None:
+            return default
+
+        try:
+            return await asyncio.to_thread(fn)
+        except OpenRGBDisconnected as e:
+            decky.logger.error(f"OpenRGB disconnected during {operation}: {e}. Reconnecting...")
+            self._handle_disconnect(client)
+            return default
+        except Exception as e:
+            decky.logger.error(f"OpenRGB operation {operation} failed: {e}")
+            return default
 
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
         self.client = None
+        self.enabled = False
         self.keys = []
-        self._connection_task = asyncio.create_task(self.__connection_loop())
+        self._reconnect_task = None
+        self._start_reconnect()
         decky.logger.info("OpenRGB plugin started")
 
     # Function called first during the unload process, utilize this to handle your plugin being stopped, but not
     # completely removed
     async def _unload(self):
-        if self.client is not None and self.enabled:
-            _save_state(self.client, True)
-            _fade(self.client, True)
+        if self._reconnect_task is not None:
+            self._reconnect_task.cancel()
+
+        client = self.client
+        if client is not None:
+            if self.enabled:
+                def _shutdown():
+                    _save_state(client, True)
+                    _fade(client, True)
+
+                await self._try("unload", _shutdown)
+
+            self.client = None
+            try:
+                client.disconnect()
+            except Exception:
+                pass
+
         decky.logger.info("Goodnight World!")
-        pass
 
     # Function called after `_unload` during uninstall, utilize this to clean up processes and other remnants of your
     # plugin that may remain on the system
     async def _uninstall(self):
         decky.logger.info("Goodbye World!")
-        pass
 
     async def getEnabled(self) -> bool:
-        if self.client is not None:
-            self.client.update()
+        client = self.client
+        if client is not None:
+            await self._try("update", client.update)
 
         return self.enabled
 
     async def toggle(self, enabled: bool) -> None:
-        if self.client is not None:
-            self.enabled = _toggle_enabled(self.client, enabled)
+        client = self.client
+        if client is not None:
+            self.enabled = await self._try(
+                "toggle",
+                lambda: _toggle_enabled(client, enabled),
+                default = self.enabled
+            )
 
     async def getDevices(self) -> list:
-        if self.client is not None:
-            self.keys = [_key(device, self.keys) for device in self.client.ee_devices]
+        client = self.client
+        if client is not None:
+            self.keys = [_key(device, self.keys) for device in client.ee_devices]
 
-            return [_device(device, key) for device, key in zip(self.client.ee_devices, self.keys)]
+            return [_device(device, key) for device, key in zip(client.ee_devices, self.keys)]
 
         return []
 
@@ -288,46 +368,68 @@ class Plugin:
         keys["led"] = led_key
 
     async def setDeviceColor(self, device_id: int, h: float, s: float, b: float) -> None:
-        if self.client is not None:
-            device = _getDeviceFromId(self.client, device_id)
+        client = self.client
+        if client is None:
+            return
+
+        def _set():
+            device = _getDeviceFromId(client, device_id)
             if device is None:
                 raise ValueError(f"OpenRGB device {device_id} was not found")
             device.set_color(RGBColor.fromHSV(h, s, b), fast = True)
 
+        await self._try("set device color", _set, default = None)
+
     async def setZoneColor(self, device_id: int, zone_id: int, h: float, s: float, b: float) -> None:
-        if self.client is not None:
-            zone = _getZoneFromId(self.client, device_id, zone_id)
+        client = self.client
+        if client is None:
+            return
+
+        def _set():
+            zone = _getZoneFromId(client, device_id, zone_id)
             if zone is None:
                 raise ValueError(f"OpenRGB zone {zone_id} was not found")
             zone.set_color(RGBColor.fromHSV(h, s, b), fast = True)
 
+        await self._try("set zone color", _set, default = None)
+
     async def setLedColor(self, device_id: int, led_id: int, h: float, s: float, b: float) -> None:
-        if self.client is not None:
-            led = _getLedFromId(self.client, device_id, led_id)
+        client = self.client
+        if client is None:
+            return
+
+        def _set():
+            led = _getLedFromId(client, device_id, led_id)
             if led is None:
-                raise ValueError(f"OpenRGB zone {led_id} was not found")
+                raise ValueError(f"OpenRGB LED {led_id} was not found")
             led.set_color(RGBColor.fromHSV(h, s, b), fast = True)
 
+        await self._try("set led color", _set, default = None)
+
     async def getProfiles(self) -> list[str]:
-        if self.client is not None:
-            return _get_states(self.client)
+        client = self.client
+        if client is not None:
+            return await self._try("get profiles", lambda: _get_states(client), default = [])
 
         return []
 
     async def saveProfile(self, name: str) -> bool:
-        if self.client is not None:
-            return _save_state(self.client, profile = name)
+        client = self.client
+        if client is not None:
+            return await self._try("save profile", lambda: _save_state(client, profile = name))
 
         return False
 
     async def loadProfile(self, name: str) -> bool:
-        if self.client is not None:
-            return _load_state(self.client, profile = name)
+        client = self.client
+        if client is not None:
+            return await self._try("load profile", lambda: _load_state(client, profile = name))
 
         return False
 
     async def deleteProfile(self, name: str) -> bool:
-        if self.client is not None:
-            return _remove_state(self.client, name)
+        client = self.client
+        if client is not None:
+            return await self._try("delete profile", lambda: _remove_state(client, name))
 
         return False
