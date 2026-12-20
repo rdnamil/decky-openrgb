@@ -17,6 +17,7 @@ import {
   callable,
   definePlugin,
   toaster,
+  call
   // routerHook
 } from "@decky/api"
 import { useState, useEffect, useRef } from "react";
@@ -88,6 +89,7 @@ const setDeviceKeys = callable<[device_id: number, zone: number, led: number], v
 const setDeviceColor = callable<[device_id: number, h: number, s: number, b: number], void>("setDeviceColor");
 const setZoneColor = callable<[device_id: number, zone_id: number, h: number, s: number, b:number], void>("setZoneColor");
 const setLedColor = callable<[device_id: number, led_id: number, h: number, s: number, b:number], void>("setLedColor");
+const saveState = callable<[], void>("saveState");
 const getColor = (device: Device): Color => {
   const { zone, led } = device.keys;
   if (led >= 0) return device.leds.find(l => l.id == led)?.color ?? device.color;
@@ -371,6 +373,10 @@ function Content() {
   useEffect(() => { cache.enabled = enabled; }, [enabled]);
   useEffect(() => { cache.devices = devices; }, [devices]);
 
+  useEffect(() => () => {
+    void saveState().catch(console.error);
+  }, []);
+
   return (
     <>
       <PanelSection>
@@ -413,6 +419,19 @@ function Content() {
 export default definePlugin(() => {
   console.log("Decky-OpenRGB plugin initializing")
 
+  let sleeping = false;
+
+  const suspend = SteamClient.User.RegisterForPrepareForSystemSuspendProgress(() => {
+    if (sleeping) return;
+    sleeping = true;
+    call<[boolean], void>("fade", true).catch(console.error);
+  });
+  const resume = SteamClient.User.RegisterForResumeSuspendedGamesProgress(() => {
+    if (!sleeping) return;
+    sleeping = false;
+    call<[boolean], void>("fade", false).catch(console.error);
+  });
+
   return {
     name: "OpenRGB",
     titleView: <>OpenRGB</>,
@@ -420,6 +439,8 @@ export default definePlugin(() => {
     icon: <FaLightbulb />,
     onDismount() {
       console.log("Unloading")
+      suspend?.unregister();
+      resume?.unregister();
       // serverApi.routerHook.removeRoute("/decky-plugin-test");
     },
   };
