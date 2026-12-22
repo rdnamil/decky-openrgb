@@ -17,6 +17,17 @@ _FAILED = object()
 def _rgb_to_RGBColor(color: dict) -> RGBColor:
     return RGBColor(color["r"], color["g"], color["b"])
 
+def _RGBColor_to_rgb(color: RGBColor) -> dict:
+    return {
+        "r": color.red,
+        "g": color.green,
+        "b": color.blue
+    }
+
+def _get_profile_settings(profile: str) -> SettingsManager:
+    profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
+    return SettingsManager(name = profile, settings_directory = profiles_dir)
+
 def _get_profiles() -> list[str]:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
 
@@ -30,32 +41,44 @@ def _get_profiles() -> list[str]:
         and os.path.isfile(os.path.join(profiles_dir, file))
     )
 
-def _load_profile(client: OpenRGBClient, engine: Engine, profile: str) -> None:
+def _save_profile(devices: list[Device], base: Frame, name: str) -> bool:
+    names = { device.id: device.name for device in devices }
+    settings = _get_profile_settings(name).setSetting("devices", {
+        names[device]: [_RGBColor_to_rgb(color) for color in colors]
+        for device, colors in base.items()
+        if device in names
+    })
+    return True
+
+def _read_profile(devices: list[Device], profile: str) -> Frame | None:
+    saved = _get_profile_settings(profile).getSetting("devices", None)
+
+    if not isinstance(saved, dict):
+        return None
+
+    ids = { device.name: device.id for device in devices }
+    return {
+        ids[device]: [_rgb_to_RGBColor(color) for color in colors]
+        for device, colors in saved.items()
+        if device in ids
+    }
+
+def _remove_profile(profile: str) -> None:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
-    settings = SettingsManager(name = profile, settings_directory = profiles_dir)
-    saved_devices = settings.getSetting("devices", [])
 
-    frame = {}
+    if not profile or profile in ("."):
+        return
 
-    for saved_device in saved_devices:
-        device = next((device for device in client.devices if device.name == saved_device["name"]), None)
+    file_name = f"{profile}.json"
+    file_path = os.path.join(profiles_dir, file_name)
 
-        if device is None:
-            continue
+    try:
+        if not os.path.isfile(file_path):
+            return
 
-        saved_leds = {
-            led["name"]: led["color"]
-            for led in saved_device["leds"]
-        }
-
-        frame[device.id] = [
-            _rgb_to_RGBColor(saved_leds[led.name])
-            if led.name in saved_leds
-            else current
-            for led, current in zip(device.leds, device.colors)
-        ]
-
-    engine.set_base(frame)
+        os.remove(file_path)
+    except OSError as e:
+        decky.logger.error(f"Failed to delete profile '{profile}': {e}")
 
 class Plugin:
     def _set_engine(self) -> None:
@@ -189,9 +212,24 @@ class Plugin:
     async def getProfiles(self) -> list[str]:
         return _get_profiles()
 
-    async def loadProfile(self, name: str):
+    async def saveProfile(self, name: str) -> bool:
         client = self.client
         if client is None:
-            return
+            return False
 
-        _load_profile(client, self.engine, name)
+        return _save_profile(client.ee_devices, self.engine.export_base(), name)
+
+    async def loadProfile(self, profile: str) -> bool:
+        client = self.client
+        if client is None:
+            return False
+
+        base = _read_profile(client.ee_devices, profile)
+        if not base:
+            return False
+
+        self.engine.set_base(base)
+        return True
+
+    async def deleteProfile(self, profile: str):
+        _remove_profile(profile)

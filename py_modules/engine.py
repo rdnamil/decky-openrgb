@@ -161,12 +161,12 @@ class Engine:
             self.base.set_device(device, leds)
         self.wake()
 
+    def export_base(self) -> Frame:
+        return { device: colors for device, colors in self.base.colors.items() }
+
     def paint(self, device_id: int, indices: Iterable[int], color: RGBColor) -> None:
         self.base.paint(device_id, indices, color)
         self.wake()
-
-    def export_base(self) -> Frame:
-        return { device: colors for device, colors in self.base.colors.items() }
 
     def add(self, layer: Layer) -> Layer:
         layer.start(time.monotonic())
