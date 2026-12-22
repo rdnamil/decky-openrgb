@@ -1,17 +1,114 @@
 import {
   ButtonItem,
   SliderField,
+  Menu,
+  MenuItem,
   PanelSection,
-  PanelSectionRow
+  PanelSectionRow,
+  ConfirmModal,
+  showModal,
+  showContextMenu
 } from "@decky/ui";
 import {
   callable,
   definePlugin,
   toaster,
   call
-} from "@decky/api"
+} from "@decky/api";
 import { useState } from "react";
 import { FaLightbulb } from "react-icons/fa";
+import { TextInputModal } from "./CustomModals";
+
+const getProfiles = callable<[], string[]>("getProfiles");
+const saveProfile = callable<[name: string], boolean>("saveProfile");
+const loadProfile = callable<[name: string], boolean>("loadProfile");
+const deleteProfile = callable<[name: string], boolean>("deleteProfile");
+const notify = (body: string, critical = false, timeout = 300) => {
+  setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
+};
+const saveAs = async (name: string) => {
+  try {
+    const success = await saveProfile(name);
+
+    if (success) notify(`Saved profile "${name}"`);
+  } catch (error) {
+    console.error("Failed to save profile: ", error);
+    notify(`Couldn't save profile "${name}"`);
+  }
+};
+const showListMenu = (
+  anchor: EventTarget | Window,
+  title: string, items: string[],
+  onSubmit: (item: string) => void,
+  extra?: { label: string; onSelected: () => void }
+) => {
+  showContextMenu(
+    <Menu label={title} cancelText="Cancel">
+      {extra && <MenuItem onSelected={extra.onSelected}>{extra.label}</MenuItem>}
+      {items.map((item) => (
+        <MenuItem key={item} onSelected={() => onSubmit(item)}>{item}</MenuItem>
+      ))}
+      {!extra && items.length == 0 && <MenuItem disabled>No profiles found</MenuItem>}
+    </Menu>,
+    anchor
+  );
+};
+const listProfiles = async (e: MouseEvent | GamepadEvent, mode: "save" | "load" | "delete") => {
+  const anchor = e.currentTarget ?? window;
+
+  try {
+    const profiles = await getProfiles();
+    const handleProfileSelected = async (name: string) => {
+      try {
+        if (mode == "save") {
+//           await saveAs(name);
+        } else if (mode == "load") {
+          const success = await loadProfile(name);
+
+          if (success) {
+            notify(`Loaded profile "${name}"`);
+//             await refreshDevices();
+          }
+        } else {
+          showModal(
+            <ConfirmModal
+            strTitle="Delete profile"
+            strDescription={`Delete ${name}?`}
+            strOKButtonText="Delete"
+            bDestructiveWarning
+            onOK={async () => {
+              try {
+                const success = await deleteProfile(name);
+
+                if (success) notify(`Deleted profile "${name}"`);
+              } catch (error) {
+                console.error(`Failed to ${mode} profile: `, error);
+                notify(`Couldn't ${mode} profile "${name}"`);
+              }
+            }} />
+          );
+        }
+      } catch (error) {
+        console.error(`Failed to ${mode} profile: `, error);
+        notify(`Couldn't ${mode} profile "${name}"`);
+      }
+    }
+
+    showListMenu(
+      anchor,
+      "Select profile",
+      profiles,
+      handleProfileSelected,
+      mode == "save"
+      ? { label: "New profile...", onSelected: () => showModal(
+        <TextInputModal title="Save Profile As" onSubmit={saveAs} />
+      )}
+      : undefined
+    );
+  } catch (error) {
+    console.error("Failed to retreive profiles: ", error);
+  }
+};
 
 function Content() {
   const [color, setColor] = useState({ hue: 0 });
@@ -21,7 +118,7 @@ function Content() {
     <PanelSectionRow>
     <ButtonItem
     layout="below"
-    onClick={() => { call<[boolean], void>("celebrate", true).catch(console.error); }}>Celebrate!</ButtonItem>
+    onClick={() => { call<[boolean], void>("celebrate", true).catch(console.error); }} >Celebrate!</ButtonItem>
     </PanelSectionRow>
     <PanelSectionRow>
     <SliderField
@@ -34,6 +131,11 @@ function Content() {
       setColor({ hue: hue });
       call<[number], void>("paint", hue).catch(console.error);
     }}/>
+    </PanelSectionRow>
+    <PanelSectionRow>
+      <ButtonItem
+        layout="below"
+        onClick={(e) => { listProfiles(e, "load"); }} >Load Profile</ButtonItem>
     </PanelSectionRow>
     </PanelSection>
   );

@@ -2,6 +2,7 @@ import os
 import decky
 import asyncio
 from typing import Any, Awaitable, Callable, Iterable
+from settings import SettingsManager
 from openrgb import OpenRGBClient
 from openrgb.orgb import LED, Device, Zone
 from openrgb.utils import OpenRGBDisconnected, RGBColor
@@ -12,6 +13,49 @@ SERVER_PORT = 6742
 CLIENT_NAME = "Decky-OpenRGB"
 RECONNECT_DELAY = 5
 _FAILED = object()
+
+def _rgb_to_RGBColor(color: dict) -> RGBColor:
+    return RGBColor(color["r"], color["g"], color["b"])
+
+def _get_profiles() -> list[str]:
+    profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
+
+    if not os.path.exists(profiles_dir):
+        return []
+
+    return sorted(
+        file.removesuffix(".json")
+        for file in os.listdir(profiles_dir)
+        if file.endswith(".json")
+        and os.path.isfile(os.path.join(profiles_dir, file))
+    )
+
+def _load_profile(client: OpenRGBClient, engine: Engine, profile: str) -> None:
+    profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
+    settings = SettingsManager(name = profile, settings_directory = profiles_dir)
+    saved_devices = settings.getSetting("devices", [])
+
+    frame = {}
+
+    for saved_device in saved_devices:
+        device = next((device for device in client.devices if device.name == saved_device["name"]), None)
+
+        if device is None:
+            continue
+
+        saved_leds = {
+            led["name"]: led["color"]
+            for led in saved_device["leds"]
+        }
+
+        frame[device.id] = [
+            _rgb_to_RGBColor(saved_leds[led.name])
+            if led.name in saved_leds
+            else current
+            for led, current in zip(device.leds, device.colors)
+        ]
+
+    engine.set_base(frame)
 
 class Plugin:
     def _set_engine(self) -> None:
@@ -141,3 +185,13 @@ class Plugin:
 
     async def progressBar(self, active: bool, ratio: float):
         self.engine.set_progress(active, ratio)
+
+    async def getProfiles(self) -> list[str]:
+        return _get_profiles()
+
+    async def loadProfile(self, name: str):
+        client = self.client
+        if client is None:
+            return
+
+        _load_profile(client, self.engine, name)
