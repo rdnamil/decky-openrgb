@@ -100,6 +100,7 @@ class Plugin:
             device.id: [colors for colors in device.colors]
             for device in client.ee_devices
         })
+        self._load_master_base()
         decky.logger.info(f"Engine devices: {self.engine.sizes}")
 
     def _create_client(self) -> OpenRGBClient:
@@ -208,6 +209,26 @@ class Plugin:
         decky.logger.info("Goodbye World!")
         pass
 
+    def _save_master_base(self):
+        master = os.path.join("..", "master_base")
+        client = self.client
+        if client is None:
+            return
+
+        _save_profile(client.ee_devices, self.engine.export_base(), master)
+
+    def _load_master_base(self):
+        master = os.path.join("..", "master_base")
+        client = self.client
+        if client is None:
+            return
+
+        base = _read_profile(client.ee_devices, master)
+        if not base:
+            return
+
+        self.engine.set_base(base)
+
     async def paint(self, color: dict, device_id: int = 0, indices: Iterable[int] = [0]):
         client = self.client
         if client is None:
@@ -281,3 +302,6 @@ class Plugin:
 
     async def deleteProfile(self, profile: str) -> bool:
         return _remove_profile(profile)
+
+    async def sync(self):
+        self._save_master_base()

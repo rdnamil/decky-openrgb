@@ -356,6 +356,10 @@ function Content() {
     initDevices();
   }, []);
 
+  useEffect(() => () => {
+    call<[], void>("sync").catch(console.error);
+  }, []);
+
   return (
     <>
     {devices.map((device) => (
