@@ -284,7 +284,7 @@ class Engine:
                     ok = await self._flush(self._compose(time.monotonic()))
                     self._layers = [layer for layer in self._layers if not layer.finished]
                     keep_going = self._animating()
-                except:
+                except Exception:
                     keep_going = False
 
                 if not ok:
