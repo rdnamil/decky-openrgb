@@ -86,11 +86,20 @@ def _remove_profile(profile: str) -> None:
     except OSError as e:
         decky.logger.error(f"Failed to delete profile '{profile}': {e}")
 
+def _set_max_bright(device: Device) -> None:
+    mode = device.modes[device.active_mode]
+    if mode.brightness is not None and mode.brightness_min is not None and mode.brightness_max is not None:
+        mode.brightness = mode.brightness_max
+        device.set_mode(mode)
+
 class Plugin:
     def _set_engine(self) -> None:
         client = self.client
         if client is None:
             return
+
+        for device in client.ee_devices:
+            _set_max_bright(device)
 
         self.engine.set_devices({ device.id: len(device.leds) for device in client.ee_devices })
         self.engine.set_base({
@@ -265,6 +274,9 @@ class Plugin:
         client = self.client
         if client is None:
             return False
+
+        for device in client.ee_devices:
+            _set_max_bright(device)
 
         base = _read_profile(client.ee_devices, profile)
         if not base:
