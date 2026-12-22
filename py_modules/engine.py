@@ -1,5 +1,6 @@
 import asyncio
 import time
+from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Iterable
 from openrgb.utils import RGBColor
 
@@ -19,6 +20,13 @@ def mix(a: RGBColor, b: RGBColor, t: float) -> RGBColor:
         int(a.red +(b.red -a.red) *t),
         int(a.green +(b.green -a.green) *t),
         int(a.blue +(b.blue -a.blue) *t)
+    )
+
+def scale(color: RGBColor, k: float) -> RGBColor:
+    return RGBColor(
+        int(color.red *k),
+        int(color.green *k),
+        int(color.blue *k)
     )
 
 class Layer:
@@ -122,6 +130,22 @@ class FlashLayer(Layer):
             for i in range(len(leds)):
                 leds[i] = mix(leds[i], self.color, alpha)
 
+@dataclass
+class _Ramp:
+    start: float
+    duration: float
+    src: float
+    dst: float
+
+    def done(self, now: float) -> bool:
+        return now >= self.start +self.duration
+
+    def value(self, now: float) -> float:
+        if self.duration <= 0 or self.done(now):
+            return self.dst
+        t = ()
+        return self.src +(self.dst -self.src)* ((now -self.start) /self.duration)
+
 class Engine:
     def __init__(self, write: WriteFn, fps: int = 30) -> None:
         self._write = write
@@ -131,6 +155,9 @@ class Engine:
         self.base = BaseLayer()
         self._layers: list[Layer] = []
         self._progress: ProgressLayer | None = None
+
+        self._ramp: _Ramp | None = None
+        self._brightness = 1.0
 
         self._last: Frame = {}
         self._wake = asyncio.Event()
@@ -169,6 +196,10 @@ class Engine:
         self.base.paint(device_id, indices, color)
         self.wake()
 
+    def set_brightness(self, brightness: float) -> None:
+        self._brightness = clamp(brightness)
+        self.wake()
+
     def add(self, layer: Layer) -> Layer:
         layer.start(time.monotonic())
         self._layers.append(layer)
@@ -196,6 +227,21 @@ class Engine:
         self._progress.set(ratio)
         self.wake()
 
+    def fade(self, to: float, duration: float = 1.0) -> None:
+        now = time.monotonic()
+        self._ramp = _Ramp(now, duration, self._brightness_at(now), clamp(to))
+        self.wake()
+
+    def _brightness_at(self, now: float) -> float:
+        if self._ramp is None:
+            return self._brightness
+
+        brightness = self._ramp.value(now)
+        if self._ramp.done(now):
+            self._brightness, self._ramp = self._ramp.dst, None
+
+        return brightness
+
     async def _flush(self, frame: Frame) -> bool:
         changed = { device: leds for device, leds in frame.items() if self._last.get(device) != leds }
 
@@ -216,10 +262,15 @@ class Engine:
         for layer in sorted(self._layers, key=lambda layer: layer.z):
             layer.render(now, frame)
 
+        master = self._brightness_at(now)
+        if master != 1.0:
+            for device, leds in frame.items():
+                frame[device] = [scale(color, master) for color in leds]
+
         return frame
 
     def _animating(self) -> bool:
-        return any(layer.animated and not layer.finished for layer in self._layers)
+        return self._ramp is not None or any(layer.animated and not layer.finished for layer in self._layers)
 
     async def _run(self) -> None:
         while True:
@@ -234,7 +285,6 @@ class Engine:
                     self._layers = [layer for layer in self._layers if not layer.finished]
                     keep_going = self._animating()
                 except:
-                    decky.logger.exception("Effects: render failed")
                     keep_going = False
 
                 if not ok:

@@ -215,6 +215,10 @@ class Plugin:
     async def celebrate(self, quick: bool = False):
         self.engine.flash(quick)
 
+    async def fade(self, out: bool = False):
+        to = 0.0 if out else 1.0
+        self.engine.fade(to)
+
     async def progressBar(self, active: bool, ratio: float):
         self.engine.set_progress(active, ratio)
 

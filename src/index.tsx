@@ -384,7 +384,20 @@ function Content() {
 };
 
 export default definePlugin(() => {
-  console.log("Template plugin initializing, this is called once on frontend startup")
+  console.log("Decky-OpenRGB plugin initializing");
+
+  let sleeping = false;
+
+  const suspend = SteamClient.User.RegisterForPrepareForSystemSuspendProgress(() => {
+    if (sleeping) return;
+    sleeping = true;
+    call<[boolean], void>("fade", true).catch(console.error);
+  });
+  const resume = SteamClient.User.RegisterForResumeSuspendedGamesProgress(() => {
+    if (!sleeping) return;
+    sleeping = false;
+    call<[boolean], void>("fade", false).catch(console.error);
+  });
 
   let lastActive = false;
   let lastProgress = -1;
@@ -415,6 +428,8 @@ export default definePlugin(() => {
     icon: <FaLightbulb />,
     onDismount() {
       console.log("Unloading")
+      suspend?.unregister();
+      resume?.unregister();
       download?.unregister();
       notification?.unregister();
     },
