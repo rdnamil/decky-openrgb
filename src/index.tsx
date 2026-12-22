@@ -11,7 +11,7 @@ import {
   call
 } from "@decky/api"
 import { useState } from "react";
-import { FaShip } from "react-icons/fa";
+import { FaLightBulb } from "react-icons/fa";
 
 function Content() {
   const [color, setColor] = useState({ hue: 0 });
@@ -65,10 +65,10 @@ export default definePlugin(() => {
   });
 
   return {
-    name: "Effects Engine",
-    titleView: <>"Effects Engine"</>,
+    name: "OpenRGB",
+    titleView: <>OpenRGB</>,
     content: <Content />,
-    icon: <FaShip />,
+    icon: <FaLightBulb />,
     onDismount() {
       console.log("Unloading")
       download?.unregister();
