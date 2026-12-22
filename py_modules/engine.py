@@ -5,7 +5,8 @@ from openrgb.utils import RGBColor
 
 BLACK = RGBColor.fromHEX("#000000")
 WHITE = RGBColor.fromHEX("#ffffff")
-STEAM_ACCENT = RGBColor.fromHEX("#1a9fff")
+# STEAM_ACCENT = RGBColor.fromHEX("#1a9fff")
+STEAM_ACCENT = RGBColor.fromHEX("#004d80")
 
 Frame = dict[int, list[RGBColor]] # devie id, RGBColor/led
 WriteFn = Callable[[Frame], Awaitable[bool]]

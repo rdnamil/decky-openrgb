@@ -92,8 +92,7 @@ class Plugin:
         if client is None:
             return
 
-
-        self.engine.set_devices({ device.id: len(device.colors) for device in client.ee_devices })
+        self.engine.set_devices({ device.id: len(device.leds) for device in client.ee_devices })
         self.engine.set_base({
             device.id: [colors for colors in device.colors]
             for device in client.ee_devices
@@ -206,18 +205,44 @@ class Plugin:
         decky.logger.info("Goodbye World!")
         pass
 
-    async def paint(self, hue: int):
+    async def paint(self, color: dict, device_id: int = 0, indices: Iterable[int] = [0]):
         client = self.client
         if client is None:
             return
 
-        self.engine.paint(0, list(range(len(client.ee_devices[0].colors))), RGBColor.fromHSV(hue, 100, 100))
+        self.engine.paint(device_id, indices, RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]))
 
     async def celebrate(self, quick: bool = False):
         self.engine.flash(quick)
 
     async def progressBar(self, active: bool, ratio: float):
         self.engine.set_progress(active, ratio)
+
+    async def getDevices(self) -> list[dict]:
+        client = self.client
+        if client is None:
+            return []
+
+        def _led(led: LED) -> dict:
+            return {
+                "id": led.id,
+                "name": led.name
+            }
+
+        return [{
+            "id": device.id,
+            "name": device.name,
+            "zones": [{
+                "id": zone.id,
+                "start": sum(
+                    len(z.leds)
+                    for z in device.zones[:zone_index]
+                ),
+                "name": zone.name,
+                "leds": [_led(led) for led in zone.leds]
+            } for zone_index, zone in enumerate(device.zones)],
+            "leds": [_led(led) for led in device.leds]
+        } for device in client.ee_devices]
 
     async def getColor(self, device_id: int = 0, index: int = 0) -> dict:
         return _RGBColor_to_hsv(self.engine.export_base()[device_id][index])

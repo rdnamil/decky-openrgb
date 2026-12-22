@@ -1,6 +1,8 @@
 import {
   ButtonItem,
   SliderField,
+  Dropdown,
+  Field,
   Menu,
   MenuItem,
   PanelSection,
@@ -19,17 +21,44 @@ import { useState, useEffect } from "react";
 import { FaLightbulb } from "react-icons/fa";
 import { TextInputModal } from "./CustomModals";
 
+interface Led {
+  "id": number;
+  "name": string;
+}
+
+interface Zone {
+  "id": number,
+  "start": number;
+  "name": string;
+  "leds": Led[];
+}
+
+interface Device {
+  "id": number;
+  "name": string;
+  "zones": Zone[];
+  "leds": Led[];
+}
+
+interface Keys {
+  "zone": number;
+  "led": number;
+}
+
 interface Color {
   hue: number;
   saturation: number;
   value: number;
 }
 
+const getDevices = callable<[], Device[]>("getDevices");
 const getColor = callable<[device_id?: number, color_index?: number], Color>("getColor");
+const paint = callable<[color: Color, device_id?: number, color_index?: number[]], void>("paint");
 const getProfiles = callable<[], string[]>("getProfiles");
 const saveProfile = callable<[name: string], boolean>("saveProfile");
 const loadProfile = callable<[name: string], boolean>("loadProfile");
 const deleteProfile = callable<[name: string], boolean>("deleteProfile");
+const cache: { devices: Device[], keys: Keys[] } = { devices: [], keys: [] };
 const notify = (body: string, critical = false, timeout = 300) => {
   setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
 };
@@ -68,7 +97,7 @@ const listProfiles = async (e: MouseEvent | GamepadEvent, mode: "save" | "load" 
     const handleProfileSelected = async (name: string) => {
       try {
         if (mode == "save") {
-//           await saveAs(name);
+          await saveAs(name);
         } else if (mode == "load") {
           const success = await loadProfile(name);
 
@@ -117,48 +146,158 @@ const listProfiles = async (e: MouseEvent | GamepadEvent, mode: "save" | "load" 
   }
 };
 
+function hsvToHex(h: number, s: number, v: number) {
+  s /= 100;
+  v /= 100;
+  const k = (n) => (n +h /60) % 6;
+  const f = (n) => v -v *s *Math.max(Math.min(k(n), 4 -k(n), 1), 0);
+  const hex = (x) => Math.round(x *255).toString(16).padStart(2, "0");
+
+  return `#${hex(f(5))}${hex(f(3))}${hex(f(1))}`;
+}
+
+function DevicePanel({ device }: { device: Device }) {
+  const zoneOptions = [
+    { "label": "Entire Device", "data": -1 },
+    ...device.zones.map((zone) => ({
+      "label": zone.name,
+      "data": zone.id
+    }))
+  ];
+  const ledOptions = [
+    { "label": "Entire Zone", "data": -1 },
+    ...(cache.keys[device.id].zone < 0
+      ? device.leds
+      : device.zones.find(zone => zone.id == cache.keys[device.id].zone)?.leds ?? []
+    ).map((led) => ({
+      "label": led.name,
+      "data": led.id
+    }))
+  ];
+  const [color, setColor] = useState<Color>({ hue: 0, saturation: 100, value: 100 });
+  const loadColor = async () => {
+    let idx = 0;
+    const keys = cache.keys[device.id]
+
+    if (keys.led >= 0) idx = device.leds[keys.led].id;
+    else if (keys.zone >= 0) idx = device.zones[keys.zone].start;
+
+    const color = await getColor(device.id, idx);
+
+    setColor(color);
+  };
+  const updateColor = async () => {
+    let indices = [];
+    const keys = cache.keys[device.id];
+
+    if (keys.led >= 0) indices.push(device.leds[keys.led].id);
+    else if (keys.zone >= 0) device.zones[keys.zone].leds.forEach((led) => indices.push(led.id));
+    else device.leds.forEach((led) => indices.push(led.id));
+
+    paint(color, device.id, indices);
+  }
+
+  useEffect(() => { loadColor() }, []);
+
+  return (
+    <PanelSection title={device.name}>
+      <PanelSectionRow>
+        <div style={{
+          display: "flex",
+          flexDirection: "column",
+          width: "100%",
+          gap: "6px" }}>
+          <Dropdown
+            rgOptions={zoneOptions}
+            selectedOption={cache.keys[device.id].zone}
+            onChange={(o) => {
+              cache.keys[device.id] = { ...cache.keys[device.id], zone: o.data, led: -1 };
+              loadColor();
+            }} />
+          <Dropdown
+            rgOptions={ledOptions}
+            selectedOption={cache.keys[device.id].led}
+            onChange={(o) =>  {
+              cache.keys[device.id] = { ...cache.keys[device.id], led: o.data };
+              loadColor();
+            }} />
+        </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <Field label="Color">
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            fontFamily: "monospace",
+            gap: 8 }}>
+            {hsvToHex(color.hue, color.saturation, color.value)}
+            <div style={{
+              width: 56,
+              height: 22,
+              borderRadius: 4,
+              border: "1px solid rgba(255,255,255,0.35)",
+              background: hsvToHex(color.hue, color.saturation, color.value) }}/>
+          </div>
+        </Field>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <SliderField
+          label="Hue"
+          value={Math.round(color.hue)}
+          min={0}
+          max={359}
+          step={1}
+          onChange={(hue) => {
+            setColor({ ...color, hue: hue });
+            updateColor();
+          }} />
+      </PanelSectionRow>
+    </PanelSection>
+  );
+};
+
 function Content() {
-  const [color, setColor] = useState(0);
+  const [devices, setDevices] = useState<Device[]>(cache.devices)
   useEffect(() => {
-    const loadColor = async () => {
-      const color = await getColor();
-      setColor(color.hue);
+    const initDevices = async () => {
+      if (!cache.devices.length) {
+        const devices = await getDevices();
+
+        cache.devices = devices;
+        cache.keys = [...cache.devices.map(() => ({ zone: -1, led: -1 }))];
+
+        setDevices(devices);
+      }
     };
 
-    loadColor();
+    initDevices();
   }, []);
 
   return (
+    <>
+    {devices.map((device) => (
+      <DevicePanel key={device.id} device={device} />
+    ))}
+
     <PanelSection>
-    <PanelSectionRow>
-    <ButtonItem
-    layout="below"
-    onClick={() => { call<[boolean], void>("celebrate", true).catch(console.error); }} >Celebrate!</ButtonItem>
-    </PanelSectionRow>
-    <PanelSectionRow>
-    <SliderField
-    label="Color"
-    value={Math.round(color)}
-    min={0}
-    max={359}
-    step={1}
-    onChange={(hue) => {
-      setColor(hue);
-      call<[number], void>("paint", hue).catch(console.error);
-    }}/>
-    </PanelSectionRow>
-    <PanelSectionRow>
-      <ButtonItem
-        layout="below"
-        onClick={(e) => { listProfiles(e, "save"); }} >Save Profile</ButtonItem>
-      <ButtonItem
-        layout="below"
-        onClick={(e) => { listProfiles(e, "load"); }} >Load Profile</ButtonItem>
-      <ButtonItem
-        layout="below"
-        onClick={(e) => { listProfiles(e, "delete"); }} >Delete Profile</ButtonItem>
-    </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          layout="below"
+          onClick={() => { call<[boolean], void>("celebrate", true).catch(console.error); }} >Celebrate!</ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          layout="below"
+          onClick={(e) => { listProfiles(e, "save"); }} >Save Profile</ButtonItem>
+        <ButtonItem
+          layout="below"
+          onClick={(e) => { listProfiles(e, "load"); }} >Load Profile</ButtonItem>
+        <ButtonItem
+          layout="below"
+          onClick={(e) => { listProfiles(e, "delete"); }} >Delete Profile</ButtonItem>
+      </PanelSectionRow>
     </PanelSection>
+    </>
   );
 };
 
