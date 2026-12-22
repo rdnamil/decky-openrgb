@@ -175,7 +175,7 @@ function DevicePanel({ device }: { device: Device }) {
       "data": led.id
     }))
   ];
-  const [color, setColor] = useState<Color>({ hue: 0, saturation: 100, value: 100 });
+  const [color, setColor] = useState<Color>({ hue: 0, saturation: 0, value: 0 });
   const loadColor = async () => {
     let idx = 0;
     const keys = cache.keys[device.id]
