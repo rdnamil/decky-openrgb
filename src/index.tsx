@@ -2,18 +2,13 @@ import {
   ButtonItem,
   SliderField,
   PanelSection,
-  PanelSectionRow,
-  Navigation,
-  staticClasses
+  PanelSectionRow
 } from "@decky/ui";
 import {
-  addEventListener,
-  removeEventListener,
   callable,
   definePlugin,
   toaster,
   call
-  // routerHook
 } from "@decky/api"
 import { useState } from "react";
 import { FaShip } from "react-icons/fa";
