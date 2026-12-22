@@ -15,10 +15,17 @@ import {
   toaster,
   call
 } from "@decky/api";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { FaLightbulb } from "react-icons/fa";
 import { TextInputModal } from "./CustomModals";
 
+interface Color {
+  hue: number;
+  saturation: number;
+  value: number;
+}
+
+const getColor = callable<[device_id?: number, color_index?: number], Color>("getColor");
 const getProfiles = callable<[], string[]>("getProfiles");
 const saveProfile = callable<[name: string], boolean>("saveProfile");
 const loadProfile = callable<[name: string], boolean>("loadProfile");
@@ -111,7 +118,15 @@ const listProfiles = async (e: MouseEvent | GamepadEvent, mode: "save" | "load" 
 };
 
 function Content() {
-  const [color, setColor] = useState({ hue: 0 });
+  const [color, setColor] = useState(0);
+  useEffect(() => {
+    const loadColor = async () => {
+      const color = await getColor();
+      setColor(color.hue);
+    };
+
+    loadColor();
+  }, []);
 
   return (
     <PanelSection>
@@ -123,12 +138,12 @@ function Content() {
     <PanelSectionRow>
     <SliderField
     label="Color"
-    value={color["hue"]}
+    value={Math.round(color)}
     min={0}
     max={359}
-    step={0}
+    step={1}
     onChange={(hue) => {
-      setColor({ hue: hue });
+      setColor(hue);
       call<[number], void>("paint", hue).catch(console.error);
     }}/>
     </PanelSectionRow>

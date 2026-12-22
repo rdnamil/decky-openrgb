@@ -1,6 +1,7 @@
 import os
 import decky
 import asyncio
+import colorsys
 from typing import Any, Awaitable, Callable, Iterable
 from settings import SettingsManager
 from openrgb import OpenRGBClient
@@ -15,14 +16,19 @@ RECONNECT_DELAY = 5
 _FAILED = object()
 
 def _rgb_to_RGBColor(color: dict) -> RGBColor:
-    return RGBColor(color["r"], color["g"], color["b"])
+    return RGBColor(color["red"], color["green"], color["blue"])
 
 def _RGBColor_to_rgb(color: RGBColor) -> dict:
     return {
-        "r": color.red,
-        "g": color.green,
-        "b": color.blue
+        "red": color.red,
+        "green": color.green,
+        "blue": color.blue
     }
+
+def _RGBColor_to_hsv(color: RGBColor) -> dict:
+    h, s, b = colorsys.rgb_to_hsv(color.red /255, color.green /255, color.blue /255)
+    # return h *360, s *100, v *100
+    return { "hue": h* 360, "saturation": s *100, "value": b*100 }
 
 def _get_profile_settings(profile: str) -> SettingsManager:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
@@ -86,8 +92,12 @@ class Plugin:
         if client is None:
             return
 
+
         self.engine.set_devices({ device.id: len(device.colors) for device in client.ee_devices })
-        self.engine.set_base({ device.id: [RGBColor.fromHEX("#ff0000")] *len(device.colors) for device in client.ee_devices })
+        self.engine.set_base({
+            device.id: [colors for colors in device.colors]
+            for device in client.ee_devices
+        })
         decky.logger.info(f"Engine devices: {self.engine.sizes}")
 
     def _create_client(self) -> OpenRGBClient:
@@ -208,6 +218,9 @@ class Plugin:
 
     async def progressBar(self, active: bool, ratio: float):
         self.engine.set_progress(active, ratio)
+
+    async def getColor(self, device_id: int = 0, index: int = 0) -> dict:
+        return _RGBColor_to_hsv(self.engine.export_base()[device_id][index])
 
     async def getProfiles(self) -> list[str]:
         return _get_profiles()
