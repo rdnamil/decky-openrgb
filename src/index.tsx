@@ -9,7 +9,8 @@ import {
   PanelSectionRow,
   ConfirmModal,
   showModal,
-  showContextMenu
+  showContextMenu,
+  gamepadSliderClasses
 } from "@decky/ui";
 import {
   callable,
@@ -149,9 +150,9 @@ const listProfiles = async (e: MouseEvent | GamepadEvent, mode: "save" | "load" 
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100;
   v /= 100;
-  const k = (n) => (n +h /60) % 6;
-  const f = (n) => v -v *s *Math.max(Math.min(k(n), 4 -k(n), 1), 0);
-  const hex = (x) => Math.round(x *255).toString(16).padStart(2, "0");
+  const k = (n: number) => (n +h /60) % 6;
+  const f = (n: number) => v -v *s *Math.max(Math.min(k(n), 4 -k(n), 1), 0);
+  const hex = (x: number) => Math.round(x *255).toString(16).padStart(2, "0");
 
   return `#${hex(f(5))}${hex(f(3))}${hex(f(1))}`;
 }
@@ -186,7 +187,7 @@ function DevicePanel({ device }: { device: Device }) {
 
     setColor(color);
   };
-  const updateColor = async () => {
+  const updateColor = async (color: Color) => {
     let indices = [];
     const keys = cache.keys[device.id];
 
@@ -198,6 +199,45 @@ function DevicePanel({ device }: { device: Device }) {
   }
 
   useEffect(() => { loadColor() }, []);
+
+  const HUE_SLIDER_CSS = `
+    .OpenRGB_${device.id}_HueSlider .${gamepadSliderClasses.SliderTrack} {
+      --left-track-color: #0000;
+      --colored-toggles-main-color: #0000;
+      background: linear-gradient(
+        90deg,
+        hsl(0, 100%, 50%),
+        hsl(60, 100%, 50%),
+        hsl(120, 100%, 50%),
+        hsl(180, 100%, 50%),
+        hsl(240, 100%, 50%),
+        hsl(300, 100%, 50%),
+        hsl(360, 100%, 50%)
+      );
+    }
+  `;
+  const SATURATION_SLIDER_CSS = `
+    .OpenRGB_${device.id}_SaturationSlider .${gamepadSliderClasses.SliderTrack} {
+      --left-track-color: #0000;
+      --colored-toggles-main-color: #0000;
+      background: linear-gradient(
+        90deg,
+        hsl(${color.hue}, 0%, ${color.value /2}%),
+        hsl(${color.hue}, 100%, ${color.value /2}%)
+      );
+    }
+  `;
+  const VALUE_SLIDER_CSS = `
+    .OpenRGB_${device.id}_ValueSlider .${gamepadSliderClasses.SliderTrack} {
+      --left-track-color: #0000;
+      --colored-toggles-main-color: #0000;
+      background: linear-gradient(
+        90deg,
+        hsl(${color.hue}, ${color.saturation}%, 0%),
+        hsl(${color.hue}, ${color.saturation}%, 50%)
+      );
+    }
+  `;
 
   return (
     <PanelSection title={device.name}>
@@ -241,16 +281,58 @@ function DevicePanel({ device }: { device: Device }) {
         </Field>
       </PanelSectionRow>
       <PanelSectionRow>
-        <SliderField
-          label="Hue"
-          value={Math.round(color.hue)}
-          min={0}
-          max={359}
-          step={1}
-          onChange={(hue) => {
-            setColor({ ...color, hue: hue });
-            updateColor();
-          }} />
+        <div className={`OpenRGB_${device.id}_HueSlider`}>
+          <style>{HUE_SLIDER_CSS}</style>
+          <SliderField
+            label="Hue"
+            value={Math.round(color.hue)}
+            min={0}
+            max={359}
+            step={1}
+            onChange={(hue) => {
+              const next = { ...color, hue: hue };
+              setColor(next);
+              updateColor(next);
+            }}
+            showValue
+            valueSuffix="°" />
+          </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <div className={`OpenRGB_${device.id}_SaturationSlider`}>
+          <style>{SATURATION_SLIDER_CSS}</style>
+          <SliderField
+            label="Saturation"
+            value={Math.round(color.saturation)}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(sat) => {
+              const next = { ...color, saturation: sat };
+              setColor(next);
+              updateColor(next);
+            }}
+            showValue
+            valueSuffix="%" />
+          </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <div className={`OpenRGB_${device.id}_ValueSlider`}>
+          <style>{VALUE_SLIDER_CSS}</style>
+          <SliderField
+            label="Value"
+            value={Math.round(color.value)}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(val) => {
+              const next = { ...color, value: val }
+              setColor(next);
+              updateColor(next);
+            }}
+            showValue
+            valueSuffix="%" />
+          </div>
       </PanelSectionRow>
     </PanelSection>
   );
