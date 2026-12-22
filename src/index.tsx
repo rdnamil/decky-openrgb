@@ -371,9 +371,13 @@ function Content() {
         <ButtonItem
           layout="below"
           onClick={(e) => { listProfiles(e, "save"); }} >Save Profile</ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
         <ButtonItem
           layout="below"
           onClick={(e) => { listProfiles(e, "load"); }} >Load Profile</ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
         <ButtonItem
           layout="below"
           onClick={(e) => { listProfiles(e, "delete"); }} >Delete Profile</ButtonItem>
