@@ -143,7 +143,7 @@ class _Ramp:
     def value(self, now: float) -> float:
         if self.duration <= 0 or self.done(now):
             return self.dst
-        t = ()
+
         return self.src +(self.dst -self.src)* ((now -self.start) /self.duration)
 
 class Engine:
@@ -220,6 +220,7 @@ class Engine:
             if self._progress is not None:
                 self.remove(self._progress)
                 self._progress = None
+                return
 
         if self._progress is None or self._progress not in self._layers:
             self._progress = self.add(ProgressLayer())

@@ -69,22 +69,25 @@ def _read_profile(devices: list[Device], profile: str) -> Frame | None:
         if device in ids
     }
 
-def _remove_profile(profile: str) -> None:
+def _remove_profile(profile: str) -> bool:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
 
     if not profile or profile in ("."):
-        return
+        return False
 
     file_name = f"{profile}.json"
     file_path = os.path.join(profiles_dir, file_name)
 
     try:
         if not os.path.isfile(file_path):
-            return
+            return False
 
         os.remove(file_path)
     except OSError as e:
         decky.logger.error(f"Failed to delete profile '{profile}': {e}")
+        return False
+
+    return True
 
 class Plugin:
     def _set_engine(self) -> None:
@@ -175,12 +178,12 @@ class Plugin:
         return await self._try("render", _write, default = _FAILED) is not _FAILED
 
     async def _main(self):
+        self.engine = Engine(self._write_frame)
+        self.engine.start()
+
         self.client = None
         self._reconnect_task = None
         self._start_reconnect()
-
-        self.engine = Engine(self._write_frame)
-        self.engine.start()
 
         decky.logger.info("Hello World!")
 
@@ -276,5 +279,5 @@ class Plugin:
         self.engine.set_base(base)
         return True
 
-    async def deleteProfile(self, profile: str):
-        _remove_profile(profile)
+    async def deleteProfile(self, profile: str) -> bool:
+        return _remove_profile(profile)

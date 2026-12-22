@@ -59,7 +59,7 @@ const getProfiles = callable<[], string[]>("getProfiles");
 const saveProfile = callable<[name: string], boolean>("saveProfile");
 const loadProfile = callable<[name: string], boolean>("loadProfile");
 const deleteProfile = callable<[name: string], boolean>("deleteProfile");
-const cache: { devices: Device[], keys: Keys[] } = { devices: [], keys: [] };
+const cache: { devices: Device[], keys: Record<number, Keys> } = { devices: [], keys: {} };
 const notify = (body: string, critical = false, timeout = 300) => {
   setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
 };
@@ -346,12 +346,13 @@ function Content() {
         const devices = await getDevices();
 
         cache.devices = devices;
-        cache.keys = [...cache.devices.map(() => ({ zone: -1, led: -1 }))];
+        cache.keys = Object.fromEntries(
+          devices.map((device) => [ device.id, { zone: -1, led: -1 }])
+        );
 
         setDevices(devices);
       }
     };
-
     initDevices();
   }, []);
 
