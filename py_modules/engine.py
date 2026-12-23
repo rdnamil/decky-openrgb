@@ -32,6 +32,7 @@ def scale(color: RGBColor, k: float) -> RGBColor:
 class Layer:
     z = 0
     animated = False
+    SETTINGS: dict[str, Callable[[Any], Any]] = {}
 
     def __init__(self, devices: Iterable[int] | None = None):
         self.devices = None if devices is None else set(devices)
@@ -39,6 +40,13 @@ class Layer:
 
     def start(self, now: float) -> None:
         pass
+
+    def set(self, setting: str, value: Any) -> bool:
+        convert = self.SETTINGS.get(setting)
+        if convert is None:
+            return False
+        setattr(self, setting, convert(value))
+        return True
 
     def render(self, now: float, frame: Frame) -> None:
         raise NotImplementedError

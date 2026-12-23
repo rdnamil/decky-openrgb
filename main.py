@@ -366,3 +366,16 @@ class Plugin:
 
         if self.effect is not None:
             self.engine.add(self.effect)
+
+    async def getModeSettings(self, mode: str) -> dict:
+        effect = effects.EFFECTS.get(mode)
+        if effect is None:
+            return {}
+
+        return { name: getattr(effect, name) for name in effect.SETTINGS }
+
+    async def setModeSetting(self, setting: str, value: Any) -> None:
+        if self.effect is None or not self.effect.set(setting, value):
+            return
+
+        self.engine.wake()
