@@ -3,6 +3,7 @@ import {
   SliderField,
   Dropdown,
   Field,
+  ToggleField,
   Menu,
   MenuItem,
   PanelSection,
@@ -59,7 +60,7 @@ const getProfiles = callable<[], string[]>("getProfiles");
 const saveProfile = callable<[name: string], boolean>("saveProfile");
 const loadProfile = callable<[name: string], boolean>("loadProfile");
 const deleteProfile = callable<[name: string], boolean>("deleteProfile");
-const cache: { devices: Device[], keys: Record<number, Keys> } = { devices: [], keys: {} };
+const cache: { enabled: boolean, devices: Device[], keys: Record<number, Keys> } = { enabled: true, devices: [], keys: {} };
 const notify = (body: string, critical = false, timeout = 300) => {
   setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
 };
@@ -339,6 +340,7 @@ function DevicePanel({ device }: { device: Device }) {
 };
 
 function Content() {
+  const [enabled, setEnabled] = useState<boolean>(cache.enabled)
   const [devices, setDevices] = useState<Device[]>(cache.devices)
   useEffect(() => {
     const initDevices = async () => {
@@ -362,32 +364,47 @@ function Content() {
 
   return (
     <>
-    {devices.map((device) => (
+    <PanelSection>
+      <PanelSectionRow>
+        <ToggleField
+          label="Enabled"
+          checked={enabled}
+          onChange={(e) => {
+            setEnabled(e);
+            cache.enabled = e;
+            call<[boolean, number], void>("fade", !e, 0.2).catch(console.error);
+          }} />
+      </PanelSectionRow>
+    </PanelSection>
+
+    {enabled && devices.map((device) => (
       <DevicePanel key={device.id} device={device} />
     ))}
 
-    <PanelSection>
-      <PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          onClick={() => { call<[boolean], void>("celebrate", true).catch(console.error); }} >Celebrate!</ButtonItem>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          onClick={(e) => { listProfiles(e, "save"); }} >Save Profile</ButtonItem>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          onClick={(e) => { listProfiles(e, "load"); }} >Load Profile</ButtonItem>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ButtonItem
-          layout="below"
-          onClick={(e) => { listProfiles(e, "delete"); }} >Delete Profile</ButtonItem>
-      </PanelSectionRow>
-    </PanelSection>
+    {enabled && devices.length &&
+      <PanelSection>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={() => { call<[boolean], void>("celebrate", true).catch(console.error); }} >Celebrate!</ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={(e) => { listProfiles(e, "save"); }} >Save Profile</ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={(e) => { listProfiles(e, "load"); }} >Load Profile</ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={(e) => { listProfiles(e, "delete"); }} >Delete Profile</ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+    }
     </>
   );
 };

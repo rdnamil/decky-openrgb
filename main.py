@@ -243,9 +243,9 @@ class Plugin:
     async def celebrate(self, quick: bool = False):
         self.engine.flash(quick)
 
-    async def fade(self, out: bool = False):
+    async def fade(self, out: bool = False, duration: float = 1.0):
         to = 0.0 if out else 1.0
-        self.engine.fade(to)
+        self.engine.fade(to, duration)
 
     async def progressBar(self, active: bool, ratio: float):
         self.engine.set_progress(active, ratio)
@@ -309,3 +309,7 @@ class Plugin:
 
     async def sync(self):
         self._save_master_base()
+
+    async def toggle(self, enabled: bool = True) -> None:
+        brightness = 1.0 if enabled else 0.0
+        self.engine.set_brightness(brightness)
