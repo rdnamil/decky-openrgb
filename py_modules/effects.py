@@ -7,7 +7,7 @@ class Rainbow(Layer):
     z = 10
     animated = True
 
-    def __init__(self, speed: int = 60, forward: bool = True, devices: Iterable[int] | None = None):
+    def __init__(self, speed: int = 180, forward: bool = True, devices: Iterable[int] | None = None):
         super().__init__(devices)
         self.speed = speed
         self.direction = -1 if forward else 1
