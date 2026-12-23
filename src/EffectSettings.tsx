@@ -14,6 +14,7 @@ interface PanelProps {
 
 const getEffectSettings = callable<[mode: string], Settings>("getModeSettings");
 const setEffectSetting = callable<[name: string, value: unknown], boolean>("setModeSetting");
+const cache: Record<string, Settings> = {};
 
 const RainbowSettings: FC<PanelProps> = ({ values, set }) => (
     <>
@@ -36,22 +37,28 @@ const PANELS: Record<string, FC<PanelProps>> = {
 };
 
 export function EffectSettingsPanel({ mode }: { mode: string}) {
-    const [loaded, setLoaded] = useState<{ mode: string, values: Settings }>();
+    const [, setVersion] = useState(0);
+    const rerender = () => setVersion((v) => v +1);
     useEffect(() => {
         getEffectSettings(mode)
-            .then((values) => setLoaded({ mode, values }))
+            .then((values) => {
+                cache[mode] = values;
+                rerender();
+            })
             .catch(console.error);
 
     }, [mode]);
 
     const Panel = PANELS[mode];
+    const values = cache[mode]
 
-    if (!Panel || loaded?.mode != mode) return null;
+    if (!Panel || !values) return null;
 
     const set = (name: string, value: unknown) => {
-        setLoaded({ mode, values: { ...loaded.values, [name]: value }});
+        cache[mode] = { ...cache[mode], [name]: value }
+        rerender();
         setEffectSetting(name, value).catch(console.error);
     };
 
-    return <Panel values={loaded.values} set={set} />
+    return <Panel values={values} set={set} />
 }
