@@ -409,7 +409,7 @@ function Content() {
 
   return (
     <>
-    <PanelSection>
+    <PanelSection title="Global">
       <PanelSectionRow>
         <ToggleField
           label="Enabled"
