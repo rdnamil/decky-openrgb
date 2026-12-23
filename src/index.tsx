@@ -53,6 +53,8 @@ interface Color {
   value: number;
 }
 
+const getBrightness = callable<[], number>("getBrightness");
+const updateBrightness = callable<[percent: number], void>("setBrightness");
 const getDevices = callable<[], Device[]>("getDevices");
 const getColor = callable<[device_id?: number, color_index?: number], Color>("getColor");
 const paint = callable<[color: Color, device_id?: number, color_index?: number[]], void>("paint");
@@ -341,6 +343,17 @@ function DevicePanel({ device }: { device: Device }) {
 
 function Content() {
   const [enabled, setEnabled] = useState<boolean>(cache.enabled)
+  const [brightness, setBrightness] = useState<number>(0)
+  useEffect(() => {
+    const loadBrightness = async () => {
+      const brightness = await getBrightness();
+
+      setBrightness(brightness);
+    };
+
+    loadBrightness();
+  }, []);
+
   const [devices, setDevices] = useState<Device[]>(cache.devices)
   useEffect(() => {
     const initDevices = async () => {
@@ -372,9 +385,25 @@ function Content() {
           onChange={(e) => {
             setEnabled(e);
             cache.enabled = e;
-            call<[boolean, number], void>("fade", !e, 0.2).catch(console.error);
+            call<[boolean, number], void>("fade", !e, 0.1).catch(console.error);
           }} />
       </PanelSectionRow>
+      {enabled &&
+        <PanelSectionRow>
+          <SliderField
+            label="Brightness"
+            value={brightness}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(val) => {
+              setBrightness(val)
+              updateBrightness(val)
+            }}
+            showValue
+            valueSuffix="%" />
+        </PanelSectionRow>
+      }
     </PanelSection>
 
     {enabled && devices.map((device) => (

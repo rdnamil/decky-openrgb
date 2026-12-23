@@ -317,3 +317,17 @@ class Plugin:
     async def toggle(self, enabled: bool = True) -> None:
         brightness = 1.0 if enabled else 0.0
         self.engine.set_brightness(brightness)
+
+    async def getBrightness(self) -> float:
+        engine = self.engine
+        if engine is None:
+            return 0.0
+
+        return engine._brightness *100
+
+    async def setBrightness(self, brightness: int = 100) -> None:
+        engine = self.engine
+        if engine is None:
+            return
+
+        engine.set_brightness(brightness /100)
