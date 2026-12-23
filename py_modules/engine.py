@@ -158,6 +158,7 @@ class Engine:
 
         self._ramp: _Ramp | None = None
         self._brightness = 1.0
+        self._fade = 1.0
 
         self._last: Frame = {}
         self._wake = asyncio.Event()
@@ -230,18 +231,18 @@ class Engine:
 
     def fade(self, to: float, duration: float = 1.0) -> None:
         now = time.monotonic()
-        self._ramp = _Ramp(now, duration, self._brightness_at(now), clamp(to))
+        self._ramp = _Ramp(now, duration, self._fade_at(now), clamp(to))
         self.wake()
 
-    def _brightness_at(self, now: float) -> float:
+    def _fade_at(self, now: float) -> float:
         if self._ramp is None:
-            return self._brightness
+            return self._fade
 
-        brightness = self._ramp.value(now)
+        value = self._ramp.value(now)
         if self._ramp.done(now):
-            self._brightness, self._ramp = self._ramp.dst, None
+            self._fade, self._ramp = self._ramp.dst, None
 
-        return brightness
+        return value
 
     async def _flush(self, frame: Frame) -> bool:
         changed = { device: leds for device, leds in frame.items() if self._last.get(device) != leds }
@@ -263,10 +264,10 @@ class Engine:
         for layer in sorted(self._layers, key=lambda layer: layer.z):
             layer.render(now, frame)
 
-        master = self._brightness_at(now)
-        if master != 1.0:
+        level = self._brightness *self._fade_at(now)
+        if level != 1.0:
             for device, leds in frame.items():
-                frame[device] = [scale(color, master) for color in leds]
+                frame[device] = [scale(color, level) for color in leds]
 
         return frame
 
