@@ -22,6 +22,7 @@ import {
 import { useState, useEffect } from "react";
 import { FaLightbulb } from "react-icons/fa";
 import { TextInputModal } from "./CustomModals";
+import { EffectSettingsPanel } from "./EffectSettings";
 
 interface Led {
   "id": number;
@@ -471,6 +472,7 @@ function Content() {
             showValue
             valueSuffix="%" />
         </PanelSectionRow>
+        <EffectSettingsPanel mode={mode} />
         </>
       )}
     </PanelSection>
