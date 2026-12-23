@@ -104,6 +104,7 @@ class Plugin:
         })
         self._load_master_base()
         decky.logger.info(f"Engine devices: {self.engine.sizes}")
+        self.engine.set_brightness(_get_profile_settings(os.path.join("..", "master_base")).getSetting("brightness", 1.0))
 
     def _create_client(self) -> OpenRGBClient:
         client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
@@ -337,6 +338,8 @@ class Plugin:
             return
 
         engine.set_brightness(brightness /100)
+        _get_profile_settings(os.path.join("..", "master_base")).setSetting("brightness", self.engine._brightness)
+
 
     async def getModes(self) -> list[str]:
         engine = self.engine
