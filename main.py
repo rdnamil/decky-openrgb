@@ -365,6 +365,9 @@ class Plugin:
         self.effect = effect
 
         if self.effect is not None:
+            saved = _get_profile_settings(os.path.join("..", "master_base")).getSetting("effects", {}).get(self.mode, {})
+            for setting, value in saved.items():
+                self.effect.set(setting, value)
             self.engine.add(self.effect)
 
     async def getModeSettings(self, mode: str) -> dict:
@@ -378,4 +381,8 @@ class Plugin:
         if self.effect is None or not self.effect.set(setting, value):
             return
 
+        settings = _get_profile_settings(os.path.join("..", "master_base"))
+        saved = settings.getSetting("effects", {})
+        saved.setdefault(self.mode, {})[setting] = getattr(self.effect, setting)
+        settings.setSetting("effects", saved)
         self.engine.wake()
