@@ -440,7 +440,7 @@ function Content() {
             call<[boolean, number], void>("fade", !e, 0.1).catch(console.error);
           }} />
       </PanelSectionRow>
-      {enabled && (
+      {enabled && devices.length && (
         <>
         <PanelSectionRow>
           <div style={{
