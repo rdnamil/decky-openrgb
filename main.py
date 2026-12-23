@@ -190,6 +190,7 @@ class Plugin:
 
         self.effect: Layer | None = None
         self.mode = "Static"
+        self._apply_mode(_get_profile_settings(os.path.join("..", "master_base")).getSetting("mode", "Static"))
 
         self.client = None
         self._reconnect_task = None
@@ -349,6 +350,8 @@ class Plugin:
 
     async def setMode(self, mode: str) -> None:
         self._apply_mode(mode)
+        _get_profile_settings(os.path.join("..", "master_base")).setSetting("mode", self.mode)
+
 
     def _apply_mode(self, mode: str) -> None:
         self.mode = mode if mode in EFFECTS else "Static"
