@@ -1,7 +1,6 @@
 import {
     PanelSectionRow,
-    SliderField,
-    ToggleField
+    SliderField
 } from "@decky/ui";
 import { callable } from "@decky/api";
 import { useState, useEffect, FC } from "react";
