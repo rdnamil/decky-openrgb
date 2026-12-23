@@ -66,12 +66,14 @@ const loadProfile = callable<[name: string], boolean>("loadProfile");
 const deleteProfile = callable<[name: string], boolean>("deleteProfile");
 const cache: {
   enabled: boolean,
+  modes: string[],
   mode: string,
   devices: Device[],
   keys: Record<number, Keys>
   colors: Record<number, Color>
 } = {
   enabled: true,
+  modes: ["Static"],
   mode: "Static",
   devices: [],
   keys: {},
@@ -381,12 +383,12 @@ function Content() {
     loadBrightness();
   }, []);
 
-  const [modeOptions, setModeOptions] = useState<string[]>(["Static"]);
+  const [modeOptions, setModeOptions] = useState<string[]>(cache.modes);
   useEffect(() => {
     const loadModeOptions = async () => {
-      const modes = await getModes();
+      cache.modes = ["Static", ...await getModes()];
 
-      setModeOptions(["Static", ...modes]);
+      setModeOptions(cache.modes);
     };
 
     loadModeOptions();
