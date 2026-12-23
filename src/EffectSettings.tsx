@@ -29,12 +29,6 @@ const RainbowSettings: FC<PanelProps> = ({ values, set }) => (
             showValue
             valueSuffix="°/s" />
     </PanelSectionRow>
-    <PanelSectionRow>
-        <ToggleField
-            label="Direction"
-            checked={values.forward}
-            onChange={(forward) => set("forward", forward)}/>
-    </PanelSectionRow>
     </>
 );
 
