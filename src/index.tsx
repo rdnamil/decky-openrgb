@@ -63,7 +63,19 @@ const getProfiles = callable<[], string[]>("getProfiles");
 const saveProfile = callable<[name: string], boolean>("saveProfile");
 const loadProfile = callable<[name: string], boolean>("loadProfile");
 const deleteProfile = callable<[name: string], boolean>("deleteProfile");
-const cache: { enabled: boolean, mode: string, devices: Device[], keys: Record<number, Keys> } = { enabled: true, mode: "Static", devices: [], keys: {} };
+const cache: {
+  enabled: boolean,
+  mode: string,
+  devices: Device[],
+  keys: Record<number, Keys>
+  colors: Record<number, Color>
+} = {
+  enabled: true,
+  mode: "Static",
+  devices: [],
+  keys: {},
+  colors: {}
+};
 const notify = (body: string, critical = false, timeout = 300) => {
   setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
 };
@@ -184,7 +196,11 @@ function DevicePanel({ device }: { device: Device }) {
       "data": led.id
     }))
   ];
-  const [color, setColor] = useState<Color>({ hue: 0, saturation: 0, value: 0 });
+  const [color, setColorState] = useState<Color>(cache.colors[device.id] ?? { hue: 0, saturation: 0, value: 0 });
+  const setColor = (next: Color) => {
+    cache.colors[device.id] = next;
+    setColorState(next);
+  };
   const loadColor = async () => {
     let idx = 0;
     const keys = cache.keys[device.id]
@@ -193,8 +209,9 @@ function DevicePanel({ device }: { device: Device }) {
     else if (keys.zone >= 0) idx = device.zones[keys.zone].start;
 
     const color = await getColor(device.id, idx);
+    const cached = cache.colors[device.id]
 
-    setColor(color);
+    setColor(cached && cached == color? cached : color);
   };
   const updateColor = async (color: Color) => {
     let indices = [];
