@@ -2,20 +2,19 @@ import os
 import decky
 import asyncio
 import colorsys
+import effects
 from typing import Any, Awaitable, Callable, Iterable
 from settings import SettingsManager
 from openrgb import OpenRGBClient
 from openrgb.orgb import LED, Device, Zone
 from openrgb.utils import OpenRGBDisconnected, RGBColor
 from engine import Engine, Frame, Layer
-from effects import Rainbow
 
 SERVER_HOST = "127.0.0.1"
 SERVER_PORT = 6742
 CLIENT_NAME = "Decky-OpenRGB"
 RECONNECT_DELAY = 5
 _FAILED = object()
-EFFECTS = { "Rainbow": Rainbow() }
 
 def _rgb_to_RGBColor(color: dict) -> RGBColor:
     return RGBColor(color["red"], color["green"], color["blue"])
@@ -346,7 +345,7 @@ class Plugin:
         if engine is None:
             return []
 
-        return list(EFFECTS)
+        return list(effects.EFFECTS)
 
     async def getMode(self) -> str:
         return self.mode
@@ -357,8 +356,8 @@ class Plugin:
 
 
     def _apply_mode(self, mode: str) -> None:
-        self.mode = mode if mode in EFFECTS else "Static"
-        effect = EFFECTS.get(mode)
+        self.mode = mode if mode in effects.EFFECTS else "Static"
+        effect = effects.EFFECTS.get(mode)
 
         if self.effect is not None:
             self.engine.remove(self.effect)
