@@ -386,7 +386,10 @@ function Content() {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            onClick={() => { call<[boolean], void>("celebrate", true).catch(console.error); }} >Celebrate!</ButtonItem>
+            onClick={() => {
+              const hue = Math.floor(Math.random() *360);
+              call<[boolean, Color], void>("celebrate", true, { hue: hue, saturation: 100, value: 100 }).catch(console.error);
+            }} >Celebrate!</ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem

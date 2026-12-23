@@ -240,8 +240,12 @@ class Plugin:
 
         self.engine.paint(device_id, indices, RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]))
 
-    async def celebrate(self, quick: bool = False):
-        self.engine.flash(quick)
+    async def celebrate(self, quick: bool = False, color: dict = { "hue": 0, "saturation": 0, "value": 100 }):
+        self.engine.flash(quick, RGBColor.fromHSV(
+            color["hue"],
+            color["saturation"],
+            color["value"]
+        ))
 
     async def fade(self, out: bool = False, duration: float = 1.0):
         to = 0.0 if out else 1.0
