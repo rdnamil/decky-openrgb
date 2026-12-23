@@ -54,7 +54,8 @@ interface Color {
 }
 
 const getBrightness = callable<[], number>("getBrightness");
-const updateBrightness = callable<[percent: number], void>("setBrightness");
+const getModes = callable<[], string[]>("getModes");
+const getMode = callable<[], string>("getMode");
 const getDevices = callable<[], Device[]>("getDevices");
 const getColor = callable<[device_id?: number, color_index?: number], Color>("getColor");
 const paint = callable<[color: Color, device_id?: number, color_index?: number[]], void>("paint");
@@ -62,7 +63,7 @@ const getProfiles = callable<[], string[]>("getProfiles");
 const saveProfile = callable<[name: string], boolean>("saveProfile");
 const loadProfile = callable<[name: string], boolean>("loadProfile");
 const deleteProfile = callable<[name: string], boolean>("deleteProfile");
-const cache: { enabled: boolean, devices: Device[], keys: Record<number, Keys> } = { enabled: true, devices: [], keys: {} };
+const cache: { enabled: boolean, mode: string, devices: Device[], keys: Record<number, Keys> } = { enabled: true, mode: "Static", devices: [], keys: {} };
 const notify = (body: string, critical = false, timeout = 300) => {
   setTimeout(() => toaster.toast({ title: "Decky-OpenRGB", body, icon: <FaLightbulb/>, critical }), timeout);
 };
@@ -169,7 +170,12 @@ function DevicePanel({ device }: { device: Device }) {
     }))
   ];
   const ledOptions = [
-    { "label": "Entire Zone", "data": -1 },
+    {
+      "label": cache.keys[device.id].zone < 0
+      ? "Entire Device"
+      : "Entire Zone",
+      "data": -1
+    },
     ...(cache.keys[device.id].zone < 0
       ? device.leds
       : device.zones.find(zone => zone.id == cache.keys[device.id].zone)?.leds ?? []
@@ -249,7 +255,9 @@ function DevicePanel({ device }: { device: Device }) {
           display: "flex",
           flexDirection: "column",
           width: "100%",
-          gap: "6px" }}>
+          gap: "6px",
+          padding: "6px 0px 6px" }} >
+          <div style={{ fontSize: "12px", fontWeight: 600 }}>ZONE</div>
           <Dropdown
             rgOptions={zoneOptions}
             selectedOption={cache.keys[device.id].zone}
@@ -257,6 +265,7 @@ function DevicePanel({ device }: { device: Device }) {
               cache.keys[device.id] = { ...cache.keys[device.id], zone: o.data, led: -1 };
               loadColor();
             }} />
+          <div style={{ fontSize: "12px", fontWeight: 600 }}>LED</div>
           <Dropdown
             rgOptions={ledOptions}
             selectedOption={cache.keys[device.id].led}
@@ -354,6 +363,29 @@ function Content() {
     loadBrightness();
   }, []);
 
+  const [modeOptions, setModeOptions] = useState<string[]>(["Static"]);
+  useEffect(() => {
+    const loadModeOptions = async () => {
+      const modes = await getModes();
+
+      setModeOptions(["Static", ...modes]);
+    };
+
+    loadModeOptions();
+  }, []);
+
+  const [mode, setMode] = useState<string>(cache.mode);
+  useEffect(() => {
+    const loadMode = async () => {
+      const mode = await getMode();
+
+      cache.mode = mode;
+      setMode(mode);
+    };
+
+    loadMode();
+  }, []);
+
   const [devices, setDevices] = useState<Device[]>(cache.devices)
   useEffect(() => {
     const initDevices = async () => {
@@ -388,7 +420,26 @@ function Content() {
             call<[boolean, number], void>("fade", !e, 0.1).catch(console.error);
           }} />
       </PanelSectionRow>
-      {enabled &&
+      {enabled && (
+        <>
+        <PanelSectionRow>
+          <div style={{
+            display: "flex",
+            flexDirection: "column",
+            width: "100%",
+            gap: "6px",
+            padding: "6px 0px 6px" }} >
+            <div style={{ fontSize: "12px", fontWeight: 600 }}>MODE</div>
+            <Dropdown
+              rgOptions={modeOptions.map((o) => ({ "label": o, "data": o }))}
+              selectedOption={mode}
+              onChange={(o) => {
+                cache.mode = o.data;
+                setMode(o.data);
+                call<[string], void>("setMode", o.data).catch(console.error);
+              }}/>
+          </div>
+        </PanelSectionRow>
         <PanelSectionRow>
           <SliderField
             label="Brightness"
@@ -398,12 +449,13 @@ function Content() {
             step={1}
             onChange={(val) => {
               setBrightness(val)
-              updateBrightness(val)
+              call<[number], void>("setBrightness", val).catch(console.error);
             }}
             showValue
             valueSuffix="%" />
         </PanelSectionRow>
-      }
+        </>
+      )}
     </PanelSection>
 
     {enabled && devices.map((device) => (

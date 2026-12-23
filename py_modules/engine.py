@@ -71,7 +71,7 @@ class BaseLayer(Layer):
                 leds[i] = colors[i]
 
 class ProgressLayer(Layer):
-    z = 10
+    z = 20
 
     def __init__(self, color: RGBColor = STEAM_ACCENT, devices: Iterable[int] | None = None):
         super().__init__(devices)
@@ -97,7 +97,7 @@ class ProgressLayer(Layer):
                 leds[full] = mix(leds[full], self.color, partial)
 
 class FlashLayer(Layer):
-    z = 20
+    z = 30
     animated = True
 
     def __init__(
