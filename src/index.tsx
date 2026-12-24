@@ -440,7 +440,7 @@ function Content() {
             call<[boolean, number], void>("fade", !e, 0.1).catch(console.error);
           }} />
       </PanelSectionRow>
-      {enabled && devices.length && (
+      {enabled && devices.length > 0 && (
         <>
         <PanelSectionRow>
           <div style={{
@@ -483,7 +483,7 @@ function Content() {
       <DevicePanel key={device.id} device={device} />
     ))}
 
-    {enabled && devices.length &&
+    {enabled && devices.length > 0 &&
       <PanelSection>
         <PanelSectionRow>
           <ButtonItem
