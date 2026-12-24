@@ -1,5 +1,6 @@
 import asyncio
 import time
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Iterable
 from openrgb.utils import RGBColor
@@ -167,6 +168,9 @@ class Engine:
         self._ramp: _Ramp | None = None
         self._brightness = 1.0
         self._fade = 1.0
+        self._smart_brightness = False
+        self._backlight: float | None = None
+        self._next_poll = 0.0
 
         self._last: Frame = {}
         self._wake = asyncio.Event()
@@ -242,6 +246,39 @@ class Engine:
         self._ramp = _Ramp(now, duration, self._fade_at(now), clamp(to))
         self.wake()
 
+    def set_smart_brightness(self, enabled: bool) -> None:
+        self._smart_brightness = enabled
+
+    def _get_backlight_at(self, now: float) -> float:
+        def _read():
+            backlights = Path("/sys/class/backlight")
+
+            self._backlight = None
+
+            for screen in backlights.iterdir():
+                try:
+                    current = int((screen/"brightness").read_text().strip())
+                    maximum = int((screen/"max_brightness").read_text().strip())
+
+                    if maximum > 0:
+                        self._backlight = clamp(current /maximum)
+                        break
+
+                except (OSError, ValueError):
+                    continue
+
+        if not self._smart_brightness:
+            return 1.0
+
+        if now >= self._next_poll:
+            self._next_poll = now +0.2
+            _read()
+
+        if self._backlight is None:
+            return 1.0
+
+        return self._backlight
+
     def _fade_at(self, now: float) -> float:
         if self._ramp is None:
             return self._fade
@@ -272,7 +309,7 @@ class Engine:
         for layer in sorted(self._layers, key=lambda layer: layer.z):
             layer.render(now, frame)
 
-        level = self._brightness *self._fade_at(now)
+        level = self._brightness *self._get_backlight_at(now) *self._fade_at(now)
         if level != 1.0:
             for device, leds in frame.items():
                 frame[device] = [scale(color, level) for color in leds]
@@ -280,7 +317,7 @@ class Engine:
         return frame
 
     def _animating(self) -> bool:
-        return self._ramp is not None or any(layer.animated and not layer.finished for layer in self._layers)
+        return self._smart_brightness or self._ramp is not None or any(layer.animated and not layer.finished for layer in self._layers)
 
     async def _run(self) -> None:
         while True:

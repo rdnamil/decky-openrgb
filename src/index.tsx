@@ -65,6 +65,7 @@ const loadProfile = callable<[name: string], boolean>("loadProfile");
 const deleteProfile = callable<[name: string], boolean>("deleteProfile");
 const cache: {
   enabled: boolean,
+  smart: boolean,
   modes: string[],
   mode: string,
   devices: Device[],
@@ -72,6 +73,7 @@ const cache: {
   colors: Record<number, Color>
 } = {
   enabled: true,
+  smart: false,
   modes: ["Static"],
   mode: "Static",
   devices: [],
@@ -371,6 +373,7 @@ function DevicePanel({ device }: { device: Device }) {
 
 function Content() {
   const [enabled, setEnabled] = useState<boolean>(cache.enabled)
+  const [smart, setSmart] = useState<boolean>(cache.smart)
   const [brightness, setBrightness] = useState<number>(0)
   useEffect(() => {
     const loadBrightness = async () => {
@@ -460,6 +463,14 @@ function Content() {
           </div>
         </PanelSectionRow>
         <PanelSectionRow>
+          <ToggleField
+            label="Smart Brightness"
+            checked={smart}
+            onChange={(e) => {
+              setSmart(e);
+              cache.smart = e;
+              call<[boolean], void>("setSmartBrightness", e).catch(console.error);
+            }} />
           <SliderField
             label="Brightness"
             value={brightness}

@@ -339,6 +339,12 @@ class Plugin:
         engine.set_brightness(brightness /100)
         _get_profile_settings(os.path.join("..", "master_base")).setSetting("brightness", self.engine._brightness)
 
+    async def setSmartBrightness(self, enabled: bool) -> None:
+        engine = self.engine
+        if engine is None:
+            return
+
+        engine.set_smart_brightness(enabled)
 
     async def getModes(self) -> list[str]:
         engine = self.engine
