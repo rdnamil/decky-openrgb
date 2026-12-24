@@ -498,6 +498,8 @@ function Content() {
               cache.smart = e;
               call<[boolean], void>("setSmartEnabled", e).catch(console.error);
             }} />
+          </PanelSectionRow>
+          <PanelSectionRow>
           <SliderField
             label="Brightness"
             value={brightness}
