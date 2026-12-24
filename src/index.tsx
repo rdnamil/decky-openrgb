@@ -10,8 +10,7 @@ import {
   PanelSectionRow,
   ConfirmModal,
   showModal,
-  showContextMenu,
-  gamepadSliderClasses
+  showContextMenu
 } from "@decky/ui";
 import {
   callable,
@@ -230,7 +229,7 @@ function DevicePanel({ device }: { device: Device }) {
   useEffect(() => { loadColor() }, []);
 
   const HUE_SLIDER_CSS = `
-    .OpenRGB_${device.id}_HueSlider .${gamepadSliderClasses.SliderTrack} {
+    .OpenRGB_${device.id}_HueSlider .SliderTrack {
       --left-track-color: #0000;
       --colored-toggles-main-color: #0000;
       background: linear-gradient(
@@ -246,7 +245,7 @@ function DevicePanel({ device }: { device: Device }) {
     }
   `;
   const SATURATION_SLIDER_CSS = `
-    .OpenRGB_${device.id}_SaturationSlider .${gamepadSliderClasses.SliderTrack} {
+    .OpenRGB_${device.id}_SaturationSlider .SliderTrack {
       --left-track-color: #0000;
       --colored-toggles-main-color: #0000;
       background: linear-gradient(
@@ -257,7 +256,7 @@ function DevicePanel({ device }: { device: Device }) {
     }
   `;
   const VALUE_SLIDER_CSS = `
-    .OpenRGB_${device.id}_ValueSlider .${gamepadSliderClasses.SliderTrack} {
+    .OpenRGB_${device.id}_ValueSlider .SliderTrack {
       --left-track-color: #0000;
       --colored-toggles-main-color: #0000;
       background: linear-gradient(
