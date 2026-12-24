@@ -35,8 +35,25 @@ const RainbowSettings: FC<PanelProps> = ({ values, set }) => (
 const BatterySettings: FC<PanelProps> = ({ values, set }) => (
     <>
     <PanelSectionRow>
+        <div className="OpenRGB_HueSlider">
+        <style>{`
+            .OpenRGB_HueSlider .SliderTrack {
+                --left-track-color: #0000;
+                --colored-toggles-main-color: #0000;
+                background: linear-gradient(
+                    90deg,
+                    hsl(0, 100%, 50%),
+                    hsl(60, 100%, 50%),
+                    hsl(120, 100%, 50%),
+                    hsl(180, 100%, 50%),
+                    hsl(240, 100%, 50%),
+                    hsl(300, 100%, 50%),
+                    hsl(360, 100%, 50%)
+                );
+            }
+        `}</style>
         <SliderField
-            label="Charged Color"
+            label="Full Color"
             value={values.full_color.hue}
             min={0}
             max={359}
@@ -44,8 +61,10 @@ const BatterySettings: FC<PanelProps> = ({ values, set }) => (
             onChange={(hue) => set("full_color", { hue: hue, saturation: 100, value: 100 })}
             showValue
             valueSuffix="°" />
+        </div>
     </PanelSectionRow>
     <PanelSectionRow>
+        <div className="OpenRGB_HueSlider">
         <SliderField
             label="Empty Color"
             value={values.empty_color.hue}
@@ -55,6 +74,7 @@ const BatterySettings: FC<PanelProps> = ({ values, set }) => (
             onChange={(hue) => set("empty_color", { hue: hue, saturation: 100, value: 100 })}
             showValue
             valueSuffix="°" />
+        </div>
     </PanelSectionRow>
     </>
 );
