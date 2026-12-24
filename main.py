@@ -31,6 +31,9 @@ def _RGBColor_to_hsv(color: RGBColor) -> dict:
     # return h *360, s *100, v *100
     return { "hue": h* 360, "saturation": s *100, "value": b*100 }
 
+def _to_json(value: Any) -> Any:
+    return _RGBColor_to_hsv(value) if isinstance(value, RGBColor) else value
+
 def _get_profile_settings(profile: str) -> SettingsManager:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
     return SettingsManager(name = profile, settings_directory = profiles_dir)
@@ -375,7 +378,7 @@ class Plugin:
         if effect is None:
             return {}
 
-        return { name: getattr(effect, name) for name in effect.SETTINGS }
+        return { name: _to_json(getattr(effect, name)) for name in effect.SETTINGS }
 
     async def setModeSetting(self, setting: str, value: Any) -> None:
         if self.effect is None or not self.effect.set(setting, value):
@@ -383,6 +386,6 @@ class Plugin:
 
         settings = _get_profile_settings(os.path.join("..", "master_base"))
         saved = settings.getSetting("effects", {})
-        saved.setdefault(self.mode, {})[setting] = getattr(self.effect, setting)
+        saved.setdefault(self.mode, {})[setting] = value
         settings.setSetting("effects", saved)
         self.engine.wake()
