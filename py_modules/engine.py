@@ -248,6 +248,7 @@ class Engine:
 
     def set_smart_brightness(self, enabled: bool) -> None:
         self._smart_brightness = enabled
+        self.wake()
 
     def _get_backlight_at(self, now: float) -> float:
         def _read():
