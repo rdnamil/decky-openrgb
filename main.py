@@ -307,9 +307,6 @@ class Plugin:
         if client is None:
             return False
 
-        for device in client.ee_devices:
-            device.set_custom_mode
-
         base = _read_profile(client.ee_devices, profile)
         if not base:
             return False
