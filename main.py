@@ -105,8 +105,13 @@ class Plugin:
             for device in client.ee_devices
         })
         self._load_master_base()
+        settings = _get_profile_settings(os.path.join("..", "master_base"))
+        self._enabled = settings.getSetting("enabled", False)
+        self.engine._fade = 1.0 if self._enabled else 0.0
+        self.engine._smart_brightness = settings.getSetting("smart_enabled", False)
+        self.engine._brightness = settings.getSetting("brightness", 1.0)
+        self.engine._brightness
         decky.logger.info(f"Engine devices: {self.engine.sizes}")
-        self.engine.set_brightness(_get_profile_settings(os.path.join("..", "master_base")).getSetting("brightness", 1.0))
 
     def _create_client(self) -> OpenRGBClient:
         client = OpenRGBClient(SERVER_HOST, SERVER_PORT, CLIENT_NAME)
@@ -188,6 +193,8 @@ class Plugin:
         return await self._try("render", _write, default = _FAILED) is not _FAILED
 
     async def _main(self):
+        self._enabled = False
+
         self.engine = Engine(self._write_frame)
         self.engine.start()
 
@@ -257,6 +264,9 @@ class Plugin:
         ))
 
     async def fade(self, out: bool = False, duration: float = 1.0):
+        if not self._enabled or self.engine is None:
+            return
+
         to = 0.0 if out else 1.0
         self.engine.fade(to, duration)
 
@@ -319,10 +329,35 @@ class Plugin:
 
     async def sync(self):
         self._save_master_base()
+        settings = _get_profile_settings(os.path.join("..", "master_base"))
+        settings.setSetting("enabled", self._enabled)
+        settings.setSetting("smart_enabled", self.engine._smart_brightness)
+        settings.setSetting("brightness", self.engine._brightness)
 
-    async def toggle(self, enabled: bool = True) -> None:
-        brightness = 1.0 if enabled else 0.0
-        self.engine.set_brightness(brightness)
+    async def getEnabled(self) -> bool:
+        return self._enabled
+
+    async def setEnabled(self, enabled: bool = True) -> None:
+        engine = self.engine
+        if engine is None:
+            return
+
+        self._enabled = enabled
+        engine.fade(1.0 if enabled else 0.0, 0.1)
+
+    async def getSmartEnabled(self) -> bool:
+        engine = self.engine
+        if engine is None:
+            return False
+
+        return engine._smart_brightness
+
+    async def setSmartEnabled(self, enabled: bool) -> None:
+        engine = self.engine
+        if engine is None:
+            return
+
+        engine.set_smart_brightness(enabled)
 
     async def getBrightness(self) -> float:
         engine = self.engine
@@ -337,14 +372,6 @@ class Plugin:
             return
 
         engine.set_brightness(brightness /100)
-        _get_profile_settings(os.path.join("..", "master_base")).setSetting("brightness", self.engine._brightness)
-
-    async def setSmartBrightness(self, enabled: bool) -> None:
-        engine = self.engine
-        if engine is None:
-            return
-
-        engine.set_smart_brightness(enabled)
 
     async def getModes(self) -> list[str]:
         engine = self.engine

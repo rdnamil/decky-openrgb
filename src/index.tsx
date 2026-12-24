@@ -53,6 +53,8 @@ interface Color {
   value: number;
 }
 
+const getEnabled = callable<[], boolean>("getEnabled");
+const getSmartEnabled = callable<[], boolean>("getSmartEnabled");
 const getBrightness = callable<[], number>("getBrightness");
 const getModes = callable<[], string[]>("getModes");
 const getMode = callable<[], string>("getMode");
@@ -72,7 +74,7 @@ const cache: {
   keys: Record<number, Keys>
   colors: Record<number, Color>
 } = {
-  enabled: true,
+  enabled: false,
   smart: false,
   modes: ["Static"],
   mode: "Static",
@@ -373,7 +375,29 @@ function DevicePanel({ device }: { device: Device }) {
 
 function Content() {
   const [enabled, setEnabled] = useState<boolean>(cache.enabled)
+  useEffect(() => {
+    const loadEnabled = async () => {
+      const enabled = await getEnabled();
+
+      cache.enabled = enabled;
+      setEnabled(enabled);
+    };
+
+    loadEnabled();
+  }, []);
+
   const [smart, setSmart] = useState<boolean>(cache.smart)
+  useEffect(() => {
+    const loadSmart = async () => {
+      const smart = await getSmartEnabled();
+
+      cache.smart = smart;
+      setSmart(smart);
+    };
+
+    loadSmart();
+  }, []);
+
   const [brightness, setBrightness] = useState<number>(0)
   useEffect(() => {
     const loadBrightness = async () => {
@@ -439,7 +463,7 @@ function Content() {
           onChange={(e) => {
             setEnabled(e);
             cache.enabled = e;
-            call<[boolean, number], void>("fade", !e, 0.1).catch(console.error);
+            call<[boolean], void>("setEnabled", e).catch(console.error);
           }} />
       </PanelSectionRow>
       {enabled && devices.length > 0 && (
@@ -469,7 +493,7 @@ function Content() {
             onChange={(e) => {
               setSmart(e);
               cache.smart = e;
-              call<[boolean], void>("setSmartBrightness", e).catch(console.error);
+              call<[boolean], void>("setSmartEnabled", e).catch(console.error);
             }} />
           <SliderField
             label="Brightness"
