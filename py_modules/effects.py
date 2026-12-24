@@ -67,7 +67,7 @@ class Battery(Layer):
                 if scope.exists() and scope.read_text().strip() == "Device":
                     continue
 
-                return float((supply/"capacity").read_text())
+                return float((supply/"capacity").read_text().strip())
             except (OSError, ValueError):
                 continue
 
