@@ -261,8 +261,8 @@ function DevicePanel({ device }: { device: Device }) {
       --colored-toggles-main-color: #0000;
       background: linear-gradient(
         90deg,
-        hsl(${color.hue}, ${color.saturation}%, 0%),
-        hsl(${color.hue}, ${color.saturation}%, 50%)
+        hsl(${color.hue}, ${color.saturation}%, 0%, 0.0),
+        hsl(${color.hue}, ${color.saturation}%, 50%, 1.0)
       );
     }
   `;
