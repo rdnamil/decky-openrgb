@@ -68,6 +68,7 @@ const deleteProfile = callable<[name: string], boolean>("deleteProfile");
 const cache: {
   enabled: boolean,
   smart: boolean,
+  brightness: number,
   modes: string[],
   mode: string,
   devices: Device[],
@@ -76,6 +77,7 @@ const cache: {
 } = {
   enabled: false,
   smart: false,
+  brightness: 0,
   modes: ["Static"],
   mode: "Static",
   devices: [],
@@ -398,11 +400,12 @@ function Content() {
     loadSmart();
   }, []);
 
-  const [brightness, setBrightness] = useState<number>(0)
+  const [brightness, setBrightness] = useState<number>(cache.brightness)
   useEffect(() => {
     const loadBrightness = async () => {
       const brightness = await getBrightness();
 
+      cache.brightness = brightness;
       setBrightness(brightness);
     };
 
@@ -502,7 +505,8 @@ function Content() {
             max={100}
             step={1}
             onChange={(val) => {
-              setBrightness(val)
+              setBrightness(val);
+              cache.brightness = val;
               call<[number], void>("setBrightness", val).catch(console.error);
             }}
             showValue
