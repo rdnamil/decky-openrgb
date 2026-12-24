@@ -34,7 +34,10 @@ class Rainbow(Layer):
 class Battery(Layer):
     z = 10
     animated = True
-    SETTINGS = {}
+    SETTINGS = {
+        "full_color": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
+        "empty_color": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"])
+    }
     POWER_SUPPLY = "/sys/class/power_supply"
 
     def __init__(

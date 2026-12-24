@@ -32,8 +32,36 @@ const RainbowSettings: FC<PanelProps> = ({ values, set }) => (
     </>
 );
 
+const BatterySettings: FC<PanelProps> = ({ values, set }) => (
+    <>
+    <PanelSectionRow>
+        <SliderField
+            label="Charged Color"
+            value={values.full_color.hue}
+            min={0}
+            max={359}
+            step={1}
+            onChange={(hue) => set("full_color", { hue: hue, saturation: 100, value: 100 })}
+            showValue
+            valueSuffix="°" />
+    </PanelSectionRow>
+    <PanelSectionRow>
+        <SliderField
+            label="Empty Color"
+            value={values.empty_color.hue}
+            min={0}
+            max={359}
+            step={1}
+            onChange={(hue) => set("empty_color", { hue: hue, saturation: 100, value: 100 })}
+            showValue
+            valueSuffix="°" />
+    </PanelSectionRow>
+    </>
+);
+
 const PANELS: Record<string, FC<PanelProps>> = {
-    "Rainbow": RainbowSettings
+    "Rainbow": RainbowSettings,
+    "Battery": BatterySettings
 };
 
 export function EffectSettingsPanel({ mode }: { mode: string}) {
