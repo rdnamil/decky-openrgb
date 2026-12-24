@@ -252,18 +252,21 @@ class Engine:
 
     def _get_backlight_at(self, now: float) -> float:
         def _read():
-            backlights = Path("/sys/class/backlight")
+            BACKLIGHTS = Path("/sys/class/backlight")
 
             self._backlight = None
 
-            for screen in backlights.iterdir():
+            for backlight in BACKLIGHTS.iterdir():
+                if backlight.name == "backlight":
+                    continue
+
                 try:
-                    current = int((screen/"brightness").read_text().strip())
-                    maximum = int((screen/"max_brightness").read_text().strip())
+                    current = int((backlight/"brightness").read_text().strip())
+                    maximum = int((backlight/"max_brightness").read_text().strip())
 
                     if maximum > 0:
                         self._backlight = clamp(current /maximum)
-                        break
+                        return
 
                 except (OSError, ValueError):
                     continue
