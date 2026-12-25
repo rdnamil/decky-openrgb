@@ -514,12 +514,17 @@ function Content() {
             showValue
             valueSuffix="%" />
         </PanelSectionRow>
-        <EffectSettingsPanel mode={mode} />
         </>
       )}
     </PanelSection>
 
-    {enabled && devices.map((device) => (
+    {enabled && mode != "Static" && (
+      <PanelSection title={mode}>
+        <EffectSettingsPanel mode={mode} />
+      </PanelSection>
+    )}
+
+    {enabled && mode == "Static" && devices.map((device) => (
       <DevicePanel key={device.id} device={device} />
     ))}
 
