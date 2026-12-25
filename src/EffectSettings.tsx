@@ -94,7 +94,7 @@ const ChaseSettings: FC<PanelProps> = ({ values, set }) => (
       label="Speed"
       value={values.speed}
       min={1}
-      max={360}
+      max={720}
       step={1}
       onChange={(speed) => set("speed", speed)}
       showValue

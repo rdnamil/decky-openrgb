@@ -142,10 +142,10 @@ class Chase(Layer):
     SETTINGS = {
         "head_color": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
         "tail_color": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
-        "speed": lambda speed: min(360, max(1, speed)),
+        "speed": lambda speed: min(720, max(1, speed)),
         "reverse": bool
     }
-    CURVE = 4
+    CURVE = 2
 
     def __init__(
         self,
@@ -158,22 +158,30 @@ class Chase(Layer):
         super().__init__(devices)
         self.head_color = head_color
         self.tail_color = tail_color
-        self.speed = speed
+        self.speed = min(720, max(1, speed))
         self.reverse = reverse
         self._t0 = time.monotonic()
 
     def render(self, now: float, frame: Frame) -> None:
         offset = (now -self._t0) *(self.speed /360)
-        direction = -1 if self.render else 1
+        direction = -1 if self.reverse else 1
         norm = 1 -math.exp(-self.CURVE)
 
         for device in self._targets(frame):
             leds = frame[device]
             l = len(leds)
 
+            rise = min(0.5, max(0.15, 1 /l))
+            fall = 1 -rise
+
             for i in range(l):
                 t = (direction *i /l +offset) %1
-                ratio = (1 -math.exp(-self.CURVE *t)) /norm
+
+                if t < fall:
+                    ratio = (1 -math.exp(-self.CURVE *t /fall)) /norm
+                else:
+                    ratio = (1 -t) /rise
+
                 leds[i] = mix(self.head_color, self.tail_color, ratio)
 
 EFFECTS = {
