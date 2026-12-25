@@ -23,7 +23,7 @@ export const ColorPicker = ({ id, label, color, onChange }: ColorPickerProps) =>
     <>
     {label && (
       <PanelSectionRow>
-        <div style={{ fontSize: "16px", fontWeight: 600, paddingTop: "8px" }}>{label.toUpperCase()}</div>
+        <div style={{ fontSize: "14px", fontWeight: 600, paddingTop: "8px" }}>{label.toUpperCase()}</div>
       </PanelSectionRow>
     )}
     <PanelSectionRow>
@@ -52,7 +52,8 @@ export const ColorPicker = ({ id, label, color, onChange }: ColorPickerProps) =>
           step={1}
           onChange={(hue) => update({ hue })}
           showValue
-          valueSuffix="°" />
+          valueSuffix="°"
+          bottomSeparator="None" />
       </div>
     </PanelSectionRow>
     <PanelSectionRow>
@@ -76,7 +77,8 @@ export const ColorPicker = ({ id, label, color, onChange }: ColorPickerProps) =>
           step={1}
           onChange={(saturation) => update({ saturation })}
           showValue
-          valueSuffix="%" />
+          valueSuffix="%"
+          bottomSeparator="None" />
       </div>
     </PanelSectionRow>
     <PanelSectionRow>
