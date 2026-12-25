@@ -98,6 +98,7 @@ class Marquee(Layer):
         )
     }
     MAX_INTERVAL = 10
+    CURVE = 8
     RED = RGBColor(255, 0, 0)
     GREEN = RGBColor(0, 255, 0)
     WHITE = RGBColor(255, 255, 255)
@@ -119,7 +120,7 @@ class Marquee(Layer):
 
     def _get_interval(self) -> float:
         t = (self.speed -1) /99
-        curve = (1 -math.exp(-8 *t)) /(1 -math.exp(-8))
+        curve = (1 -math.exp(-self.CURVE *t)) /(1 -math.exp(-self.CURVE))
         return self.MAX_INTERVAL -curve *(self.MAX_INTERVAL -0.1)
 
     def start(self, now: float) -> None:
@@ -144,6 +145,7 @@ class Chase(Layer):
         "speed": lambda speed: min(360, max(1, speed)),
         "reverse": bool
     }
+    CURVE = 4
 
     def __init__(
         self,
@@ -161,12 +163,18 @@ class Chase(Layer):
         self._t0 = time.monotonic()
 
     def render(self, now: float, frame: Frame) -> None:
+        offset = (now -self._t0) *(self.speed /360)
+        direction = -1 if self.render else 1
+        norm = 1 -math.exp(-self.CURVE)
+
         for device in self._targets(frame):
             leds = frame[device]
             l = len(leds)
 
-            for i in range(len(leds)):
-                leds[i] = mix(self.head_color, self.tail_color, ((l -(i /l) if self.reverse else (i /l)) +(now -self._t0) *(self.speed /360)) %1)
+            for i in range(l):
+                t = (direction *i /l +offset) %1
+                ratio = (1 -math.exp(-self.CURVE *t)) /norm
+                leds[i] = mix(self.head_color, self.tail_color, ratio)
 
 EFFECTS = {
     "Rainbow": Rainbow(),
