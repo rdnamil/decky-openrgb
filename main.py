@@ -32,7 +32,13 @@ def _RGBColor_to_hsv(color: RGBColor) -> dict:
     return { "hue": h* 360, "saturation": s *100, "value": b*100 }
 
 def _to_json(value: Any) -> Any:
-    return _RGBColor_to_hsv(value) if isinstance(value, RGBColor) else value
+    if isinstance(value, RGBColor):
+        return _RGBColor_to_hsv(value)
+    if isinstance(value, Iterable):
+        return [_to_json(item) for item in value]
+    if isinstance(value, dict):
+        return { key: _to_json(item) for key, item in value.items() }
+    return value
 
 def _get_profile_settings(profile: str) -> SettingsManager:
     profiles_dir = os.path.join(os.environ['DECKY_PLUGIN_SETTINGS_DIR'], "profiles")
