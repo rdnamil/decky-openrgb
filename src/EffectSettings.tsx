@@ -1,7 +1,8 @@
 import {
   PanelSectionRow,
   SliderField,
-  ToggleField
+  ToggleField,
+  ButtonItem
 } from "@decky/ui";
 import { callable } from "@decky/api";
 import { useState, useEffect, FC } from "react";
@@ -78,6 +79,18 @@ const MarqueeSettings: FC<PanelProps> = ({ values, set }) => (
         )} />
     </PanelSectionRow>
   ))}
+  <PanelSectionRow>
+    <ButtonItem
+      layout="below"
+      disabled={values.colors.length >= 4}
+      onClick={() => set("colors", [...values.colors, { "hue": 0, "saturation": 0, "value": 100 }])} >Add Color</ButtonItem>
+  </PanelSectionRow>
+  <PanelSectionRow>
+    <ButtonItem
+      layout="below"
+      disabled={values.colors.length <= 1}
+      onClick={() => set("colors", values.colors.slice(0, -1))} >Remove Color</ButtonItem>
+  </PanelSectionRow>
   </>
 );
 
