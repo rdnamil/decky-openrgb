@@ -46,14 +46,14 @@ export const ColorPicker = ({ id, label, color, onChange }: ColorPickerProps) =>
         `}</style>
         <SliderField
           label="Hue"
-          value={color.hue}
+          value={Math.round(color.hue)}
           min={0}
           max={359}
           step={1}
           onChange={(hue) => update({ hue })}
           showValue
           valueSuffix="°"
-          bottomSeparator="None" />
+          bottomSeparator="none" />
       </div>
     </PanelSectionRow>
     <PanelSectionRow>
@@ -71,14 +71,14 @@ export const ColorPicker = ({ id, label, color, onChange }: ColorPickerProps) =>
         `}</style>
         <SliderField
           label="Saturation"
-          value={color.saturation}
+          value={Math.round(color.saturation)}
           min={0}
           max={100}
           step={1}
           onChange={(saturation) => update({ saturation })}
           showValue
           valueSuffix="%"
-          bottomSeparator="None" />
+          bottomSeparator="none" />
       </div>
     </PanelSectionRow>
     <PanelSectionRow>
@@ -96,7 +96,7 @@ export const ColorPicker = ({ id, label, color, onChange }: ColorPickerProps) =>
         `}</style>
         <SliderField
           label="Value"
-          value={color.value}
+          value={Math.round(color.value)}
           min={0}
           max={100}
           step={1}
