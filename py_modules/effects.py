@@ -139,23 +139,23 @@ class Marquee(Layer):
 class Chase(Layer):
     animated = True
     SETTINGS = {
-        "color_head": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
-        "color_tail": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
+        "head_color": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
+        "tail_color": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
         "speed": lambda speed: min(360, max(1, speed)),
         "reverse": bool
     }
 
     def __init__(
         self,
-        color_head: RGBColor = STEAM_ACCENT,
-        color_tail: RGBColor = RGBColor(0, 0, 0),
+        head_color: RGBColor = STEAM_ACCENT,
+        tail_color: RGBColor = RGBColor(0, 0, 0),
         speed: int = 180,
         reverse: bool = False,
         devices: Iterable[int] | None = None
     ):
         super().__init__(devices)
-        self.color_head = color_head
-        self.color_tail = color_tail
+        self.head_color = head_color
+        self.tail_color = tail_color
         self.speed = speed
         self.reverse = reverse
         self._t0 = time.monotonic()
@@ -166,7 +166,7 @@ class Chase(Layer):
             l = len(leds)
 
             for i in range(len(leds)):
-                leds[i] = mix(self.color_head, self.color_tail, ((l -(i /l) if self.reverse else (i /l)) +(now -self._t0) *(self.speed /360)) %1)
+                leds[i] = mix(self.head_color, self.tail_color, ((l -(i /l) if self.reverse else (i /l)) +(now -self._t0) *(self.speed /360)) %1)
 
 EFFECTS = {
     "Rainbow": Rainbow(),
