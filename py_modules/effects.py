@@ -136,7 +136,7 @@ class Marquee(Layer):
                 for i in range(len(frame[device]))
             ]
 
-class Spinner(Layer):
+class Chase(Layer):
     animated = True
     SETTINGS = {
         "color_head": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
@@ -172,5 +172,5 @@ EFFECTS = {
     "Rainbow": Rainbow(),
     "Battery": Battery(),
     "Marquee": Marquee(),
-    "Spinner": Spinner()
+    "Chase": Chase()
 }

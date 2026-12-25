@@ -65,7 +65,7 @@ const MarqueeSettings: FC<PanelProps> = ({ values, set }) => (
     </>
 );
 
-const SpinnerSettings: FC<PanelProps> = ({ values, set }) => (
+const ChaseSettings: FC<PanelProps> = ({ values, set }) => (
     <>
     <PanelSectionRow>
         <ToggleField
@@ -91,7 +91,7 @@ const PANELS: Record<string, FC<PanelProps>> = {
     "Rainbow": RainbowSettings,
     "Battery": BatterySettings,
     "Marquee": MarqueeSettings,
-    "Spinner": SpinnerSettings
+    "Chase": ChaseSettings
 };
 
 export function EffectSettingsPanel({ mode }: { mode: string}) {
