@@ -1,6 +1,7 @@
 import {
     PanelSectionRow,
-    SliderField
+    SliderField,
+    ToggleField
 } from "@decky/ui";
 import { callable } from "@decky/api";
 import { useState, useEffect, FC } from "react";
@@ -95,10 +96,33 @@ const MarqueeSettings: FC<PanelProps> = ({ values, set }) => (
     </>
 );
 
+const SpinnerSettings: FC<PanelProps> = ({ values, set }) => (
+    <>
+    <PanelSectionRow>
+        <ToggleField
+            label="Reverse"
+            checked={values.reverse}
+            onChange={(reverse) => set("reverse", reverse)} />
+    </PanelSectionRow>
+    <PanelSectionRow>
+        <SliderField
+            label="Speed"
+            value={values.speed}
+            min={1}
+            max={360}
+            step={1}
+            onChange={(speed) => set("speed", speed)}
+            showValue
+            valueSuffix="°/s" />
+    </PanelSectionRow>
+    </>
+);
+
 const PANELS: Record<string, FC<PanelProps>> = {
     "Rainbow": RainbowSettings,
     "Battery": BatterySettings,
-    "Marquee": MarqueeSettings
+    "Marquee": MarqueeSettings,
+    "Spinner": SpinnerSettings
 };
 
 export function EffectSettingsPanel({ mode }: { mode: string}) {
