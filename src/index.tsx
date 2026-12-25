@@ -441,11 +441,11 @@ function Content() {
       </PanelSection>
     )}
 
-    {enabled && mode == "Static" && devices.map((device) => (
-      <DevicePanel key={device.id} device={device} />
-    ))}
-
-    {enabled && devices.length > 0 &&
+    {enabled && mode == "Static" && (
+      <>
+      {devices.map((device) => (
+        <DevicePanel key={device.id} device={device} />
+      ))}
       <PanelSection>
         <PanelSectionRow>
           <ButtonItem
@@ -471,7 +471,8 @@ function Content() {
             onClick={(e) => { listProfiles(e, "delete"); }} >Delete Profile</ButtonItem>
         </PanelSectionRow>
       </PanelSection>
-    }
+      </>
+    )}
     </>
   );
 };
