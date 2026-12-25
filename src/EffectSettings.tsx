@@ -5,7 +5,7 @@ import {
 } from "@decky/ui";
 import { callable } from "@decky/api";
 import { useState, useEffect, FC } from "react";
-import { ColorPicker } from "./CustomComponents";
+import { HSV, ColorPicker } from "./CustomComponents";
 
 type Settings = Record<string, any>;
 
@@ -66,6 +66,18 @@ const MarqueeSettings: FC<PanelProps> = ({ values, set }) => (
       showValue
       valueSuffix="%" />
   </PanelSectionRow>
+  {values.colors.map((color: HSV, idx: number) => (
+    <PanelSectionRow>
+      <ColorPicker
+        id={`color_${idx}`}
+        label={`Color ${idx +1}`}
+        color={color}
+        onChange={(newColor) => set(
+          "colors",
+          values.colors.map((c: HSV, i: number) => i == idx? newColor : c)
+        )} />
+    </PanelSectionRow>
+  ))}
   </>
 );
 
