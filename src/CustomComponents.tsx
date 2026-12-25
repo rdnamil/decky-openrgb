@@ -23,7 +23,7 @@ export const ColorPicker = ({ id, label, color, onChange }: ColorPickerProps) =>
     <>
     {label && (
       <PanelSectionRow>
-        <div style={{ fontSize: "14px", fontWeight: 600, paddingTop: "8px" }}>{label.toUpperCase()}</div>
+        <div style={{ fontSize: "14px", fontWeight: 600, padding: "6px 0px 6px" }}>{label.toUpperCase()}</div>
       </PanelSectionRow>
     )}
     <PanelSectionRow>
