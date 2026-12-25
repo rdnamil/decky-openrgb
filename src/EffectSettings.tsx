@@ -5,6 +5,7 @@ import {
 } from "@decky/ui";
 import { callable } from "@decky/api";
 import { useState, useEffect, FC } from "react";
+import { ColorPicker } from "./CustomComponents";
 
 type Settings = Record<string, any>;
 
@@ -35,48 +36,16 @@ const RainbowSettings: FC<PanelProps> = ({ values, set }) => (
 
 const BatterySettings: FC<PanelProps> = ({ values, set }) => (
     <>
-    <PanelSectionRow>
-        <div className="OpenRGB_HueSlider">
-        <style>{`
-            .OpenRGB_HueSlider .SliderTrack {
-                --left-track-color: #0000;
-                --colored-toggles-main-color: #0000;
-                background: linear-gradient(
-                    90deg,
-                    hsl(0, 100%, 50%),
-                    hsl(60, 100%, 50%),
-                    hsl(120, 100%, 50%),
-                    hsl(180, 100%, 50%),
-                    hsl(240, 100%, 50%),
-                    hsl(300, 100%, 50%),
-                    hsl(360, 100%, 50%)
-                );
-            }
-        `}</style>
-        <SliderField
-            label="Full Color"
-            value={values.full_color.hue}
-            min={0}
-            max={359}
-            step={1}
-            onChange={(hue) => set("full_color", { hue: hue, saturation: 100, value: 100 })}
-            showValue
-            valueSuffix="°" />
-        </div>
-    </PanelSectionRow>
-    <PanelSectionRow>
-        <div className="OpenRGB_HueSlider">
-        <SliderField
-            label="Empty Color"
-            value={values.empty_color.hue}
-            min={0}
-            max={359}
-            step={1}
-            onChange={(hue) => set("empty_color", { hue: hue, saturation: 100, value: 100 })}
-            showValue
-            valueSuffix="°" />
-        </div>
-    </PanelSectionRow>
+    <ColorPicker
+        id="full_color"
+        label="Full Color"
+        color={values.full_color}
+        onChange={(color) => set("full_color", color)} />
+    <ColorPicker
+        id="empty_color"
+        label="Empty Color"
+        color={values.empty_color}
+        onChange={(color) => set("empty_color", color)} />
     </>
 );
 
