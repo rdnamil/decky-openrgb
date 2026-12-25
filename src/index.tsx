@@ -20,6 +20,7 @@ import {
 } from "@decky/api";
 import { useState, useEffect } from "react";
 import { FaLightbulb } from "react-icons/fa";
+import { ColorPicker } from "./CustomComponents";
 import { TextInputModal } from "./CustomModals";
 import { EffectSettingsPanel } from "./EffectSettings";
 
@@ -234,45 +235,6 @@ function DevicePanel({ device }: { device: Device }) {
 
   useEffect(() => { loadColor() }, []);
 
-  const HUE_SLIDER_CSS = `
-    .OpenRGB_${device.id}_HueSlider .SliderTrack {
-      --left-track-color: #0000;
-      --colored-toggles-main-color: #0000;
-      background: linear-gradient(
-        90deg,
-        hsl(0, 100%, 50%),
-        hsl(60, 100%, 50%),
-        hsl(120, 100%, 50%),
-        hsl(180, 100%, 50%),
-        hsl(240, 100%, 50%),
-        hsl(300, 100%, 50%),
-        hsl(360, 100%, 50%)
-      );
-    }
-  `;
-  const SATURATION_SLIDER_CSS = `
-    .OpenRGB_${device.id}_SaturationSlider .SliderTrack {
-      --left-track-color: #0000;
-      --colored-toggles-main-color: #0000;
-      background: linear-gradient(
-        90deg,
-        hsl(${color.hue}, 0%, ${color.value /2}%),
-        hsl(${color.hue}, 100%, ${color.value /2}%)
-      );
-    }
-  `;
-  const VALUE_SLIDER_CSS = `
-    .OpenRGB_${device.id}_ValueSlider .SliderTrack {
-      --left-track-color: #0000;
-      --colored-toggles-main-color: #0000;
-      background: linear-gradient(
-        90deg,
-        hsl(${color.hue}, ${color.saturation}%, 0%, 0.0),
-        hsl(${color.hue}, ${color.saturation}%, 50%, 1.0)
-      );
-    }
-  `;
-
   return (
     <PanelSection title={device.name}>
       <PanelSectionRow>
@@ -318,58 +280,13 @@ function DevicePanel({ device }: { device: Device }) {
         </Field>
       </PanelSectionRow>
       <PanelSectionRow>
-        <div className={`OpenRGB_${device.id}_HueSlider`}>
-          <style>{HUE_SLIDER_CSS}</style>
-          <SliderField
-            label="Hue"
-            value={Math.round(color.hue)}
-            min={0}
-            max={359}
-            step={1}
-            onChange={(hue) => {
-              const next = { ...color, hue: hue };
-              setColor(next);
-              updateColor(next);
-            }}
-            showValue
-            valueSuffix="°" />
-          </div>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <div className={`OpenRGB_${device.id}_SaturationSlider`}>
-          <style>{SATURATION_SLIDER_CSS}</style>
-          <SliderField
-            label="Saturation"
-            value={Math.round(color.saturation)}
-            min={0}
-            max={100}
-            step={1}
-            onChange={(sat) => {
-              const next = { ...color, saturation: sat };
-              setColor(next);
-              updateColor(next);
-            }}
-            showValue
-            valueSuffix="%" />
-          </div>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <div className={`OpenRGB_${device.id}_ValueSlider`}>
-          <style>{VALUE_SLIDER_CSS}</style>
-          <SliderField
-            label="Value"
-            value={Math.round(color.value)}
-            min={0}
-            max={100}
-            step={1}
-            onChange={(val) => {
-              const next = { ...color, value: val }
-              setColor(next);
-              updateColor(next);
-            }}
-            showValue
-            valueSuffix="%" />
-          </div>
+        <ColorPicker
+          id={String(device.id)}
+          color={color}
+          onChange={(next) => {
+            setColor(next);
+            updateColor(next);
+          }} />
       </PanelSectionRow>
     </PanelSection>
   );
