@@ -1,11 +1,11 @@
 import time
+import math
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 from engine import  Frame,Layer, mix
 from openrgb.utils import RGBColor
 
 class Rainbow(Layer):
-    z = 10
     animated = True
     SETTINGS = {
         "speed": lambda value: max(0.0, min(360.0, float(value))),
@@ -32,7 +32,6 @@ class Rainbow(Layer):
                 )
 
 class Battery(Layer):
-    z = 10
     animated = True
     SETTINGS = {
         "full_color": lambda color: RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]),
@@ -89,7 +88,56 @@ class Battery(Layer):
         for device in self._targets(frame):
             frame[device] = [color] *len(frame[device])
 
+class Marquee(Layer):
+    animated = True
+    SETTINGS = {
+        "speed": lambda speed: min(100, max(1, speed)),
+        "colors": lambda colors: (
+            [RGBColor.fromHSV(color["hue"], color["saturation"], color["value"]) for color in colors]
+            +([RGBColor(0, 0, 0)] if not len(colors) > 1 else [])
+        )
+    }
+    MAX_INTERVAL = 10
+    RED = RGBColor(255, 0, 0)
+    GREEN = RGBColor(0, 255, 0)
+    WHITE = RGBColor(255, 255, 255)
+
+    def __init__(self, speed: int = 30, colors: list[RGBColor] = [RED, GREEN, WHITE], devices: Iterable[int] | None = None):
+        super().__init__(devices)
+        self.colors = colors +[RGBColor(0, 0, 0)] if not len(colors) > 1 else colors
+        self.speed = min(100, max(1, speed))
+        self._next_iter = 0.0
+        self._iteration = 0
+
+    def set(self, setting: str, value: Any) -> bool:
+        result = super().set(setting, value)
+
+        if result and setting == "speed":
+            self._next_iter = time.monotonic()
+
+        return result
+
+    def _get_interval(self) -> float:
+        t = (self.speed -1) /99
+        curve = (1 -math.exp(-8 *t)) /(1 -math.exp(-8))
+        return self.MAX_INTERVAL -curve *(self.MAX_INTERVAL -0.1)
+
+    def start(self, now: float) -> None:
+        self._next_iter = now
+
+    def render(self, now: float, frame: Frame) -> None:
+        if now >= self._next_iter:
+            self._next_iter = now +self._get_interval()
+            self._iteration += 1
+
+        for device in self._targets(frame):
+            frame[device] = [
+                self.colors[(self._iteration +i) %len(self.colors)]
+                for i in range(len(frame[device]))
+            ]
+
 EFFECTS = {
     "Rainbow": Rainbow(),
-    "Battery": Battery()
+    "Battery": Battery(),
+    "Marquee": Marquee()
 }

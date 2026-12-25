@@ -31,7 +31,7 @@ def scale(color: RGBColor, k: float) -> RGBColor:
     )
 
 class Layer:
-    z = 0
+    z = 10
     animated = False
     SETTINGS: dict[str, Callable[[Any], Any]] = {}
 
@@ -56,6 +56,8 @@ class Layer:
         return [device for device in frame if self.devices is None or device in self.devices]
 
 class BaseLayer(Layer):
+    z = 0
+
     def __init__(self):
         super().__init__()
         self.colors: Frame = {}

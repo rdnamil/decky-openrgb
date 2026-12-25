@@ -79,9 +79,26 @@ const BatterySettings: FC<PanelProps> = ({ values, set }) => (
     </>
 );
 
+const MarqueeSettings: FC<PanelProps> = ({ values, set }) => (
+    <>
+    <PanelSectionRow>
+        <SliderField
+            label="Speed"
+            value={values.speed}
+            min={1}
+            max={100}
+            step={1}
+            onChange={(speed) => set("speed", speed)}
+            showValue
+            valueSuffix="%" />
+    </PanelSectionRow>
+    </>
+);
+
 const PANELS: Record<string, FC<PanelProps>> = {
     "Rainbow": RainbowSettings,
-    "Battery": BatterySettings
+    "Battery": BatterySettings,
+    "Marquee": MarqueeSettings
 };
 
 export function EffectSettingsPanel({ mode }: { mode: string}) {
